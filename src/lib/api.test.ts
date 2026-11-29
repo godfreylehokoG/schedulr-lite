@@ -34,7 +34,7 @@ describe('api responses', () => {
             business: {
               id: 'business-1',
               slug: 'zero-booker',
-              name: 'ZeroBooker',
+              name: 'Artemis Booking',
               description: 'Book an appointment',
               timezone: 'Africa/Johannesburg',
               slotDuration: 30,
@@ -50,7 +50,7 @@ describe('api responses', () => {
     await expect(api.getPublicBusiness('zero-booker')).resolves.toMatchObject({
       businessId: 'business-1',
       slug: 'zero-booker',
-      businessName: 'ZeroBooker',
+      businessName: 'Artemis Booking',
     });
   });
 });

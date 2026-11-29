@@ -65,7 +65,7 @@ class FakeD1 {
   business: FakeBusiness = {
     id: 'business-1',
     slug: 'zero-booker',
-    name: 'ZeroBooker',
+    name: 'Artemis Booking',
     description: 'Book an appointment with Zero Index',
     timezone: 'Africa/Johannesburg',
   };
@@ -258,7 +258,7 @@ function makeEnv(db = new FakeD1()): Env {
   };
 }
 
-describe('ZeroBooker Worker API', () => {
+describe('Artemis Booking Worker API', () => {
   it('returns public business metadata without owner-only fields', async () => {
     const response = await worker.fetch(
       new Request('http://localhost:8787/api/public/business/zero-booker'),
@@ -271,7 +271,7 @@ describe('ZeroBooker Worker API', () => {
       data: { business: Record<string, unknown> };
     };
     expect(body.data.business).toMatchObject({
-      name: 'ZeroBooker',
+      name: 'Artemis Booking',
       timezone: 'Africa/Johannesburg',
       turnstileRequired: false,
     });

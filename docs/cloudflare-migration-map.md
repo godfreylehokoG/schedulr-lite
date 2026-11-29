@@ -8,7 +8,7 @@
 | `src/components/BookingForm.tsx` | Created in-memory bookings, then invoked Supabase email/calendar side effects | `POST /api/public/business/:slug/bookings` with D1 write, Turnstile verification and idempotency |
 | Public owner switch | Anyone could toggle owner mode in the browser | `/owner` route plus Cloudflare Access and D1 membership authorization |
 | `scripts/setup-database.sql` | PostgreSQL/Supabase SQL with RLS policies | Ordered SQLite/D1 migrations in `migrations/` |
-| Supabase Edge Functions | Resend email function examples | Preserved in `legacy/supabase`; not active in ZeroBooker |
+| Supabase Edge Functions | Resend email function examples | Preserved in `legacy/supabase`; not active in Artemis Booking |
 | Supabase Google OAuth | Calendar sync through Supabase auth session | Removed from active UI; owner identity is Cloudflare Access |
 | Supabase tests/scripts | Validated Supabase tables/functions/OAuth | Preserved in `legacy/supabase`; active checks are Wrangler, Vitest, typecheck, lint and build |
 

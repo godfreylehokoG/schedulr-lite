@@ -1044,7 +1044,7 @@ async function updateBookingStatus(
 
 function runInBackground(ctx: ExecutionContext, promise: Promise<unknown>) {
   const guarded = promise.catch((error) => {
-    console.error("ZeroBooker background task failed", error);
+    console.error("Artemis Booking background task failed", error);
   });
   const maybeCtx = ctx as { waitUntil?: (promise: Promise<unknown>) => void };
 
@@ -1069,8 +1069,8 @@ async function sendBookingEmails(
     ? `Your ${business.name} booking was rescheduled`
     : `Your ${business.name} booking is confirmed`;
   const ownerSubject = wasRescheduled
-    ? `ZeroBooker booking rescheduled: ${booking.customer_name}`
-    : `New ZeroBooker booking: ${booking.customer_name}`;
+    ? `Artemis Booking: appointment rescheduled for ${booking.customer_name}`
+    : `Artemis Booking: new appointment for ${booking.customer_name}`;
   const ics = buildBookingIcs(booking, business, {
     method: "REQUEST",
     status: "CONFIRMED",
@@ -1177,7 +1177,7 @@ async function sendCancellationEmail(
       }),
       attachments: [
         {
-          filename: "zerobooker-cancellation.ics",
+          filename: "artemis-booking-cancellation.ics",
           content: utf8ToBase64(ics),
           type: "text/calendar; method=CANCEL; charset=utf-8",
           disposition: "attachment",
@@ -1187,7 +1187,7 @@ async function sendCancellationEmail(
     ownerEmail
       ? sendCloudflareEmail(env, {
           to: ownerEmail,
-          subject: `ZeroBooker booking cancelled: ${booking.customer_name}`,
+          subject: `Artemis Booking: appointment cancelled by ${booking.customer_name}`,
           text: [
             `${booking.customer_name} cancelled an appointment.`,
             "",
@@ -1196,13 +1196,13 @@ async function sendCancellationEmail(
             `Phone: ${booking.customer_phone || "Not provided"}`,
           ].join("\n"),
           html: ownerEmailHtml({
-            title: `ZeroBooker booking cancelled: ${booking.customer_name}`,
+            title: `Artemis Booking: appointment cancelled by ${booking.customer_name}`,
             booking,
             business,
           }),
           attachments: [
             {
-              filename: "zerobooker-cancellation.ics",
+              filename: "artemis-booking-cancellation.ics",
               content: utf8ToBase64(ics),
               type: "text/calendar; method=CANCEL; charset=utf-8",
               disposition: "attachment",
@@ -1229,7 +1229,7 @@ async function sendCloudflareEmail(
   },
 ) {
   if (!env.EMAIL || !env.EMAIL_FROM_ADDRESS) {
-    console.info("ZeroBooker email skipped because Cloudflare Email Sending is not configured.");
+    console.info("Artemis Booking email skipped because Cloudflare Email Sending is not configured.");
     return;
   }
 
@@ -1243,7 +1243,7 @@ async function sendCloudflareEmail(
       attachments: email.attachments,
     });
   } catch (error) {
-    console.error("ZeroBooker email failed", error);
+    console.error("Artemis Booking email failed", error);
   }
 }
 
@@ -1296,7 +1296,7 @@ function emailShell(body: string) {
     <div style="margin:0;padding:32px;background:#ffffff;font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',sans-serif;">
       <div style="max-width:560px;margin:0 auto;">
         ${body}
-        <p style="margin:28px 0 0;color:#a1a1aa;font-size:12px;">ZeroBooker</p>
+        <p style="margin:28px 0 0;color:#a1a1aa;font-size:12px;">Artemis Booking</p>
       </div>
     </div>
   `;
@@ -1353,7 +1353,7 @@ function buildBookingIcs(
     "VERSION:2.0",
     "CALSCALE:GREGORIAN",
     `METHOD:${options.method}`,
-    "PRODID:-//ZeroBooker//Appointments//EN",
+    "PRODID:-//Artemis Booking//Appointments//EN",
     "BEGIN:VEVENT",
     `UID:${booking.id}@zerobooker`,
     `DTSTAMP:${formatIcsUtc(now)}`,

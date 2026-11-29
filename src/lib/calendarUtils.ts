@@ -11,7 +11,7 @@ export function generateIcsFile(booking: Booking, businessName: string): string 
     'VERSION:2.0',
     'CALSCALE:GREGORIAN',
     'METHOD:REQUEST',
-    `PRODID:-//${escapeIcsText(businessName)}//ZeroBooker//EN`,
+    `PRODID:-//${escapeIcsText(businessName)}//Artemis Booking//EN`,
     'BEGIN:VEVENT',
     `UID:${escapeIcsText(uid)}`,
     `DTSTAMP:${formatIcsDate(now)}`,

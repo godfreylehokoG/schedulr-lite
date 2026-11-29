@@ -1,6 +1,6 @@
-# ZeroBooker
+# Artemis Booking
 
-ZeroBooker is a lightweight appointment booking app for Zero Index.
+Artemis Booking is an appointment scheduling platform for businesses and organizations that manage frequent appointments.
 
 The active stack is:
 
@@ -63,8 +63,9 @@ Remote deployment is intentionally not automatic.
 6. Protect `/owner/*` and `/api/owner/*`; keep `/book/*` and `/api/public/*` public.
 7. Copy the Access AUD tag into `ACCESS_AUD` and set `ACCESS_TEAM_DOMAIN`.
 8. Add Godfrey and Vincent's approved email addresses to the Access policy.
-9. Update the D1 `business_members` rows so those exact lowercased emails are members of ZeroBooker.
+9. Update the D1 `business_members` rows so those exact lowercased emails are members of Artemis Booking.
 10. Apply remote migrations with `npm run migrations:remote`.
+    Migration `0005` updates the seeded business display name to Artemis Booking if it still has an old default name.
 11. Set `PUBLIC_APP_URL` to the production booking origin so emailed manage links are stable.
 12. Onboard the sender domain in Cloudflare Email Service and set `EMAIL_FROM_ADDRESS`.
 13. Optional: create a Google OAuth web client and set `GOOGLE_CLIENT_ID` to enable the quick-fill button.

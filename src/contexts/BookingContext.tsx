@@ -58,7 +58,7 @@ const defaultWorkingHours: WorkingHours[] = [
 const defaultSettings: BookingSettings = {
   slotDuration: 30,
   workingHours: defaultWorkingHours,
-  businessName: 'ZeroBooker',
+  businessName: 'Artemis Booking',
   description: 'Book an appointment with Zero Index',
   timezone: 'Africa/Johannesburg',
   slug: 'zero-booker',
@@ -143,7 +143,7 @@ export const BookingProvider: React.FC<BookingProviderProps> = ({
         : businesses[0];
 
       if (!selectedBusiness) {
-        setAuthError('You are signed in, but no ZeroBooker business membership was found.');
+        setAuthError('You are signed in, but no Artemis Booking business membership was found.');
         setBookings([]);
         setTimeSlots([]);
         return;

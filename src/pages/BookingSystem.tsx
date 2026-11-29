@@ -51,7 +51,7 @@ export const BookingSystem: React.FC = () => {
           <Card className="w-full max-w-sm">
             <CardContent className="flex items-center justify-center gap-3 p-8 text-sm text-muted-foreground">
               <Loader2 className="h-5 w-5 animate-spin" />
-              <span>Loading ZeroBooker</span>
+              <span>Loading Artemis Booking</span>
             </CardContent>
           </Card>
         </div>

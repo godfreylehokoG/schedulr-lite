@@ -73,7 +73,7 @@ export const WorkingHoursSetup: React.FC = () => {
       setDirty(false);
       toast({
         title: 'Settings saved',
-        description: 'ZeroBooker settings and working hours were updated.',
+        description: 'Artemis Booking settings and working hours were updated.',
       });
     } catch (error) {
       toast({
