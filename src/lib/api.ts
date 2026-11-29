@@ -108,7 +108,23 @@ async function apiFetch<T>(path: string, init: RequestInit = {}): Promise<T> {
     credentials: 'include',
     headers,
   });
-  const envelope = (await response.json()) as ApiEnvelope<T>;
+  let envelope: ApiEnvelope<T>;
+  try {
+    envelope = JSON.parse(await response.text()) as ApiEnvelope<T>;
+  } catch (error) {
+    if (!(error instanceof SyntaxError)) {
+      throw error;
+    }
+
+    if (response.status === 401 && path.startsWith('/api/owner')) {
+      clearOwnerAuthToken();
+    }
+    throw new ApiError(
+      response.status,
+      'invalid_response',
+      `The server returned a non-JSON response (HTTP ${response.status}). It may be an error or login page. Check that the API is available, then retry.`,
+    );
+  }
 
   if (envelope.ok === false) {
     if (response.status === 401 && path.startsWith('/api/owner')) {
