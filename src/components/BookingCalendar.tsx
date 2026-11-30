@@ -4,7 +4,7 @@ import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { Button } from '@/components/ui/button';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import { useBooking } from '@/contexts/BookingContext';
-import { format, startOfDay } from 'date-fns';
+import { addDays, format, startOfDay } from 'date-fns';
 import { Clock, User, Calendar as CalendarIcon, Loader2 } from 'lucide-react';
 import { cn } from '@/lib/utils';
 import { BookingStatus } from '@/types/booking';
@@ -29,6 +29,7 @@ export const BookingCalendar: React.FC<BookingCalendarProps> = ({ onSlotSelect }
     loadingAvailability,
     saving,
     updateBookingStatus,
+    settings,
   } = useBooking();
   const [selectedDate, setSelectedDate] = useState<Date>(new Date());
   const selectedDateKey = toIsoDate(selectedDate);
@@ -53,7 +54,10 @@ export const BookingCalendar: React.FC<BookingCalendarProps> = ({ onSlotSelect }
             mode="single"
             selected={selectedDate}
             onSelect={(date) => date && setSelectedDate(date)}
-            disabled={(date) => date < startOfDay(new Date())}
+            disabled={(date) =>
+              date < startOfDay(new Date()) ||
+              date > startOfDay(addDays(new Date(), settings.bookingHorizonDays || 60))
+            }
             className="rounded-md border-0"
           />
         </CardContent>
@@ -75,7 +79,8 @@ export const BookingCalendar: React.FC<BookingCalendarProps> = ({ onSlotSelect }
           ) : !hasSlots ? (
             <div className="py-8 text-center text-muted-foreground">
               <Clock className="mx-auto mb-4 h-12 w-12 opacity-50" />
-              <p>No time slots available for this date</p>
+            <p>No appointments are available on this date</p>
+            <p className="mt-1 text-sm">Try another date or contact the practice for help.</p>
             </div>
           ) : (
             <div className="space-y-5">
@@ -91,8 +96,7 @@ export const BookingCalendar: React.FC<BookingCalendarProps> = ({ onSlotSelect }
                         onClick={() => onSlotSelect?.(slot.id)}
                         disabled={isOwnerMode || !onSlotSelect}
                         className={cn(
-                          'justify-center border-black/10 bg-white/75 text-foreground shadow-sm backdrop-blur',
-                          'hover:border-black hover:bg-foreground hover:text-background hover:scale-[1.02]',
+                          'justify-center shadow-sm backdrop-blur-2xl hover:scale-[1.02]',
                         )}
                       >
                         {slot.startTime}
@@ -109,7 +113,7 @@ export const BookingCalendar: React.FC<BookingCalendarProps> = ({ onSlotSelect }
                     {bookedSlots.map((slot) => (
                       <div
                         key={slot.id}
-                        className="grid gap-3 rounded-lg border border-black/10 bg-black/[0.03] p-3 sm:grid-cols-[1fr_auto]"
+                        className="grid gap-3 rounded-lg glass-surface p-3 sm:grid-cols-[1fr_auto]"
                       >
                         <div className="space-y-1">
                           <div className="flex items-center gap-2">
@@ -158,7 +162,7 @@ export const BookingCalendar: React.FC<BookingCalendarProps> = ({ onSlotSelect }
                       .map((booking) => (
                         <div
                           key={booking.id}
-                          className="grid gap-3 rounded-lg border border-black/10 bg-white/60 p-3 sm:grid-cols-[1fr_auto]"
+                          className="grid gap-3 rounded-lg glass-surface p-3 sm:grid-cols-[1fr_auto]"
                         >
                           <div className="space-y-1">
                             <div className="flex items-center gap-2">

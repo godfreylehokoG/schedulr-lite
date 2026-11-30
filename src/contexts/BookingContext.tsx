@@ -14,6 +14,7 @@ type BookingMode = 'public' | 'owner';
 interface BookingDraft {
   customerName: string;
   customerEmail: string;
+  privacyAccepted: true;
   customerPhone?: string;
   notes?: string;
 }
@@ -59,6 +60,18 @@ const defaultSettings: BookingSettings = {
   slotDuration: 30,
   workingHours: defaultWorkingHours,
   businessName: 'Artemis Booking',
+  practitionerName: '',
+  specialty: '',
+  practicePhone: '',
+  address: '',
+  city: '',
+  region: '',
+  latitude: null,
+  longitude: null,
+  accentColor: '#0f766e',
+  listed: false,
+  privacyNotice: '',
+  bookingHorizonDays: 60,
   description: 'Book an appointment with Zero Index',
   timezone: 'Africa/Johannesburg',
   slug: 'zero-booker',
@@ -90,10 +103,10 @@ export const BookingProvider: React.FC<BookingProviderProps> = ({
   const [authError, setAuthError] = useState<string | null>(null);
 
   const loadAvailability = useCallback(
-    async (targetSlug: string, ownerBookings: Booking[] = []) => {
+    async (targetSlug: string, ownerBookings: Booking[] = [], horizonDays = 60) => {
       setLoadingAvailability(true);
       const from = toIsoDate(new Date());
-      const to = toIsoDate(addDays(new Date(), 30));
+      const to = toIsoDate(addDays(new Date(), horizonDays));
 
       try {
         const slots = await api.getAvailability(targetSlug, from, to);
@@ -114,7 +127,7 @@ export const BookingProvider: React.FC<BookingProviderProps> = ({
       const publicSettings = await api.getPublicBusiness(slug);
       setSettings((prev) => ({ ...prev, ...publicSettings }));
       setBookings([]);
-      await loadAvailability(publicSettings.slug || slug, []);
+      await loadAvailability(publicSettings.slug || slug, [], publicSettings.bookingHorizonDays || 60);
     } catch (err) {
       setError(messageFromError(err, 'Could not load booking availability.'));
     } finally {
@@ -143,7 +156,7 @@ export const BookingProvider: React.FC<BookingProviderProps> = ({
         : businesses[0];
 
       if (!selectedBusiness) {
-        setAuthError('You are signed in, but no Artemis Booking business membership was found.');
+        setAuthError('No practice profile yet. Create your practice to start accepting appointments.');
         setBookings([]);
         setTimeSlots([]);
         return;
@@ -153,7 +166,11 @@ export const BookingProvider: React.FC<BookingProviderProps> = ({
       const ownerBookings = await api.getOwnerBookings(selectedBusiness.id);
       setSettings((prev) => ({ ...prev, ...ownerSettings }));
       setBookings(ownerBookings);
-      await loadAvailability(ownerSettings.slug || selectedBusiness.slug, ownerBookings);
+      await loadAvailability(
+        ownerSettings.slug || selectedBusiness.slug,
+        ownerBookings,
+        ownerSettings.bookingHorizonDays || 60,
+      );
     } catch (err) {
       const message = messageFromError(err, 'Owner access could not be loaded.');
       if (isAuthError(err)) {
@@ -170,7 +187,7 @@ export const BookingProvider: React.FC<BookingProviderProps> = ({
     } finally {
       setLoading(false);
     }
-  }, [businessId, loadAvailability]);
+  }, [businessId, loadAvailability, slug]);
 
   useEffect(() => {
     if (mode === 'owner') {
@@ -194,7 +211,7 @@ export const BookingProvider: React.FC<BookingProviderProps> = ({
     try {
       const saved = await api.updateOwnerSettings(settings);
       setSettings((prev) => ({ ...prev, ...saved }));
-      await loadAvailability(saved.slug || settings.slug || slug, bookings);
+      await loadAvailability(saved.slug || settings.slug || slug, bookings, saved.bookingHorizonDays);
     } catch (err) {
       setError(messageFromError(err, 'Settings could not be saved.'));
       throw err;
@@ -213,7 +230,7 @@ export const BookingProvider: React.FC<BookingProviderProps> = ({
     try {
       const saved = await api.updateOwnerWorkingHours(settings.businessId, workingHours);
       setSettings((prev) => ({ ...prev, workingHours: saved }));
-      await loadAvailability(settings.slug || slug, bookings);
+      await loadAvailability(settings.slug || slug, bookings, settings.bookingHorizonDays);
     } catch (err) {
       setError(messageFromError(err, 'Working hours could not be saved.'));
       throw err;
@@ -240,7 +257,7 @@ export const BookingProvider: React.FC<BookingProviderProps> = ({
       idempotencyKey,
     });
 
-    await loadAvailability(settings.slug || slug, bookings);
+    await loadAvailability(settings.slug || slug, bookings, settings.bookingHorizonDays);
     return confirmation;
   };
 

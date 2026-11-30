@@ -6,6 +6,8 @@ import {
   ManagedBooking,
   TimeSlot,
   WorkingHours,
+  DoctorListing,
+  AvailabilityBlock,
 } from '@/types/booking';
 
 type ApiEnvelope<T> =
@@ -19,7 +21,18 @@ interface PublicBusinessResponse {
     name: string;
     description: string;
     timezone: string;
+    practitionerName: string;
+    specialty: string;
+    practicePhone: string;
+    address: string;
+    city: string;
+    region: string;
+    latitude: number | null;
+    longitude: number | null;
+    accentColor: string;
+    privacyNotice: string;
     slotDuration: number;
+    bookingHorizonDays: number;
     turnstileRequired: boolean;
     turnstileSiteKey: string;
     googleClientId: string;
@@ -28,6 +41,10 @@ interface PublicBusinessResponse {
 
 interface AvailabilityResponse {
   availability: TimeSlot[];
+}
+
+interface DoctorSearchResponse {
+  doctors: DoctorListing[];
 }
 
 interface OwnerBusinessesResponse {
@@ -78,6 +95,11 @@ interface BookingResponse {
 }
 
 const OWNER_AUTH_STORAGE_KEY = 'zerobooker.owner.googleCredential';
+const LEGACY_BUSINESS_NAMES = new Set(['ZeroBooker', 'Zero Booking', 'ZeroBooking']);
+
+function getDisplayBusinessName(name: string): string {
+  return LEGACY_BUSINESS_NAMES.has(name) ? 'Artemis Booking' : name;
+}
 
 export class ApiError extends Error {
   constructor(
@@ -137,15 +159,44 @@ async function apiFetch<T>(path: string, init: RequestInit = {}): Promise<T> {
 }
 
 export const api = {
+  async getEmailDeliveryStatus(): Promise<{ emailConfigured: boolean; senderAddress: string }> {
+    return apiFetch<{ emailConfigured: boolean; senderAddress: string }>('/api/owner/notifications');
+  },
+
+  async getBusinessNotificationStatus(businessId: string): Promise<{ pending: number; retrying: number }> {
+    return apiFetch<{ pending: number; retrying: number }>(`/api/owner/business/${businessId}/notifications`);
+  },
+
+  async sendTestEmail(): Promise<void> {
+    await apiFetch('/api/owner/notifications/test', { method: 'POST', body: '{}' });
+  },
+  async createOwnerBusiness(input: { businessName: string; practitionerName: string; specialty: string; description: string; timezone: string; city: string; region: string }): Promise<{ id: string; slug: string; name: string }> {
+    const data = await apiFetch<{ business: { id: string; slug: string; name: string } }>('/api/owner/businesses', {
+      method: 'POST', body: JSON.stringify(input),
+    });
+    return data.business;
+  },
   async getPublicBusiness(slug: string): Promise<BookingSettings> {
     const data = await apiFetch<PublicBusinessResponse>(`/api/public/business/${slug}`);
     return {
       businessId: data.business.id,
       slug: data.business.slug,
-      businessName: data.business.name,
+      businessName: getDisplayBusinessName(data.business.name),
       description: data.business.description,
       timezone: data.business.timezone,
+      practitionerName: data.business.practitionerName,
+      specialty: data.business.specialty,
+      practicePhone: data.business.practicePhone,
+      address: data.business.address,
+      city: data.business.city,
+      region: data.business.region,
+      latitude: data.business.latitude,
+      longitude: data.business.longitude,
+      accentColor: data.business.accentColor,
+      listed: false,
+      privacyNotice: data.business.privacyNotice,
       slotDuration: data.business.slotDuration,
+      bookingHorizonDays: data.business.bookingHorizonDays,
       workingHours: [],
       turnstileRequired: data.business.turnstileRequired,
       turnstileSiteKey: data.business.turnstileSiteKey,
@@ -161,12 +212,40 @@ export const api = {
     return data.availability;
   },
 
+  async findDoctors(query: string, location?: { latitude: number; longitude: number }): Promise<DoctorListing[]> {
+    const params = new URLSearchParams();
+    if (query) params.set('q', query);
+    if (location) {
+      params.set('lat', String(location.latitude));
+      params.set('lng', String(location.longitude));
+    }
+    const data = await apiFetch<DoctorSearchResponse>(`/api/public/doctors?${params.toString()}`);
+    return data.doctors;
+  },
+
+  async getAvailabilityBlocks(businessId: string): Promise<AvailabilityBlock[]> {
+    const data = await apiFetch<{ blocks: AvailabilityBlock[] }>(`/api/owner/business/${businessId}/availability-blocks`);
+    return data.blocks;
+  },
+
+  async createAvailabilityBlock(businessId: string, input: { date: string; startTime: string; endTime: string; label: string }): Promise<AvailabilityBlock> {
+    const data = await apiFetch<{ block: AvailabilityBlock }>(`/api/owner/business/${businessId}/availability-blocks`, {
+      method: 'POST', body: JSON.stringify(input),
+    });
+    return data.block;
+  },
+
+  async deleteAvailabilityBlock(businessId: string, blockId: string): Promise<void> {
+    await apiFetch<{ deleted: boolean }>(`/api/owner/business/${businessId}/availability-blocks/${blockId}`, { method: 'DELETE' });
+  },
+
   async createBooking(
     slug: string,
     payload: {
       slotStartUtc: string;
       customerName: string;
       customerEmail: string;
+      privacyAccepted: true;
       customerPhone?: string;
       notes?: string;
       turnstileToken?: string;
@@ -195,6 +274,12 @@ export const api = {
     return data.booking;
   },
 
+  async deleteManagedBooking(token: string): Promise<void> {
+    await apiFetch<{ deleted: boolean }>('/api/public/bookings/delete', {
+      method: 'POST', body: JSON.stringify({ token }),
+    });
+  },
+
   async rescheduleManagedBooking(token: string, slotStartUtc: string): Promise<ManagedBooking> {
     const data = await apiFetch<ManagedBookingResponse>('/api/public/bookings/reschedule', {
       method: 'POST',
@@ -220,9 +305,21 @@ export const api = {
         method: 'PUT',
         body: JSON.stringify({
           businessName: settings.businessName,
+          practitionerName: settings.practitionerName,
+          specialty: settings.specialty,
+          practicePhone: settings.practicePhone,
+          address: settings.address,
+          city: settings.city,
+          region: settings.region,
+          latitude: settings.latitude,
+          longitude: settings.longitude,
+          accentColor: settings.accentColor,
+          listed: settings.listed,
+          privacyNotice: settings.privacyNotice,
           description: settings.description,
           timezone: settings.timezone,
           slotDuration: settings.slotDuration,
+          bookingHorizonDays: settings.bookingHorizonDays,
           ownerEmail: settings.ownerEmail || '',
         }),
       },

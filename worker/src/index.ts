@@ -36,12 +36,24 @@ interface BusinessRow {
   name: string;
   description: string;
   timezone: string;
+  practitioner_name: string;
+  specialty: string;
+  practice_phone: string;
+  address: string;
+  city: string;
+  region: string;
+  latitude: number | null;
+  longitude: number | null;
+  accent_color: string;
+  listed: number;
+  privacy_notice: string;
 }
 
 interface SettingsRow {
   slot_duration_minutes: number;
   owner_notification_email: string | null;
   turnstile_required: number;
+  booking_horizon_days: number;
 }
 
 interface BookingRow {
@@ -85,7 +97,7 @@ class HttpError extends Error {
 }
 
 const MAX_JSON_BYTES = 8192;
-const MAX_AVAILABILITY_DAYS = 60;
+const MAX_AVAILABILITY_DAYS = 181;
 const MANAGEMENT_TOKEN_TTL_AFTER_APPOINTMENT_MS = 30 * 24 * 60 * 60 * 1000;
 const BOOKING_STATUSES: BookingStatus[] = ["confirmed", "cancelled", "completed", "no_show"];
 
@@ -95,16 +107,36 @@ const bookingRequestSchema = z.object({
   customerEmail: z.string().trim().email().max(254),
   customerPhone: z.string().trim().max(40).optional().or(z.literal("")),
   notes: z.string().trim().max(1000).optional().or(z.literal("")),
+  privacyAccepted: z.literal(true),
   turnstileToken: z.string().max(2048).optional().or(z.literal("")),
   idempotencyKey: z.string().trim().min(8).max(120),
 });
 
 const settingsSchema = z.object({
   businessName: z.string().trim().min(1).max(120),
+  practitionerName: z.string().trim().min(1).max(120),
+  specialty: z.string().trim().max(120),
+  practicePhone: z.string().trim().max(40),
+  address: z.string().trim().max(240),
+  city: z.string().trim().max(100),
+  region: z.string().trim().max(100),
+  latitude: z.number().min(-90).max(90).nullable(),
+  longitude: z.number().min(-180).max(180).nullable(),
+  accentColor: z.string().regex(/^#[0-9a-fA-F]{6}$/),
+  listed: z.boolean(),
+  privacyNotice: z.string().trim().max(5000),
   description: z.string().trim().max(500),
   timezone: z.string().trim().min(1).max(80).refine(isValidTimeZone, "Invalid timezone."),
   slotDuration: z.number().int().refine((value) => [10, 15, 20, 30, 45, 60].includes(value)),
-  ownerEmail: z.string().trim().email().max(254).optional().or(z.literal("")),
+  bookingHorizonDays: z.number().int().min(7).max(180),
+  ownerEmail: z.string().trim().email().max(254),
+}).superRefine((settings, context) => {
+  if (settings.listed && (!settings.city || !settings.specialty || settings.latitude === null || settings.longitude === null)) {
+    context.addIssue({ code: z.ZodIssueCode.custom, message: "Add a specialty, city, and map coordinates before listing this practice." });
+  }
+  if (settings.listed && settings.privacyNotice.trim().length < 20) {
+    context.addIssue({ code: z.ZodIssueCode.custom, message: "Add practice-specific privacy details before listing this practice." });
+  }
 });
 
 const workingHourSchema = z.object({
@@ -116,6 +148,23 @@ const workingHourSchema = z.object({
 
 const workingHoursRequestSchema = z.object({
   workingHours: z.array(workingHourSchema).length(7),
+});
+
+const availabilityBlockSchema = z.object({
+  date: z.string().regex(/^\d{4}-\d{2}-\d{2}$/),
+  startTime: z.string().regex(/^([01]\d|2[0-3]):[0-5]\d$/),
+  endTime: z.string().regex(/^([01]\d|2[0-3]):[0-5]\d$/),
+  label: z.string().trim().min(1).max(100),
+});
+
+const createBusinessSchema = z.object({
+  businessName: z.string().trim().min(2).max(120),
+  practitionerName: z.string().trim().min(2).max(120),
+  specialty: z.string().trim().min(2).max(120),
+  description: z.string().trim().max(500).default(""),
+  timezone: z.string().trim().min(1).max(80).refine(isValidTimeZone, "Invalid timezone."),
+  city: z.string().trim().min(2).max(100),
+  region: z.string().trim().max(100).default(""),
 });
 
 const statusRequestSchema = z.object({
@@ -155,6 +204,9 @@ export default {
       return withCors(request, env, handleError(error, request));
     }
   },
+  async scheduled(_controller: ScheduledController, env: Env, ctx: ExecutionContext) {
+    ctx.waitUntil(Promise.all([sendDueAppointmentReminders(env), processPendingNotifications(env)]));
+  },
 };
 
 async function handleApi(
@@ -170,11 +222,14 @@ async function handleApi(
   }
 
   if (segments[1] === "public") {
+    if (segments[2] === "doctors" && request.method === "GET") {
+      return searchDoctors(env, url);
+    }
     return handlePublic(request, env, url, segments, ctx);
   }
 
   if (segments[1] === "owner") {
-    return handleOwner(request, env, url, segments);
+    return handleOwner(request, env, url, segments, ctx);
   }
 
   throw new HttpError(404, "not_found", "Endpoint not found.");
@@ -198,6 +253,9 @@ async function handlePublic(
 
     if (request.method === "POST" && segments[3] === "reschedule") {
       return rescheduleManagedBooking(request, env, ctx);
+    }
+    if (request.method === "POST" && segments[3] === "delete") {
+      return deleteManagedBooking(request, env);
     }
   }
 
@@ -230,11 +288,33 @@ async function handleOwner(
   env: Env,
   url: URL,
   segments: string[],
+  ctx: ExecutionContext,
 ): Promise<Response> {
   const identity = await requireOwnerIdentity(request, env);
 
+  if (request.method === "POST" && segments[2] === "businesses") {
+    return createOwnerBusiness(request, env, identity);
+  }
+
   if (request.method === "GET" && segments.length === 2) {
     return jsonOk({ identity });
+  }
+
+  if (request.method === "GET" && segments[2] === "notifications") {
+    return jsonOk({ emailConfigured: Boolean(env.EMAIL && env.EMAIL_FROM_ADDRESS), senderAddress: env.EMAIL_FROM_ADDRESS || "" });
+  }
+
+  if (request.method === "POST" && segments[2] === "notifications" && segments[3] === "test") {
+    if (!env.EMAIL || !env.EMAIL_FROM_ADDRESS) {
+      throw new HttpError(503, "email_not_configured", "Email delivery is not configured yet.");
+    }
+    await sendCloudflareEmail(env, {
+      to: identity.email,
+      subject: "Artemis Booking email delivery test",
+      text: "Email delivery is working. Appointment confirmations and reminders can be sent to this account.",
+      html: emailShell("<h1 style=\"font-size:22px\">Email delivery is working</h1><p>Appointment confirmations and reminders can be sent from Artemis Booking.</p>"),
+    });
+    return jsonOk({ sent: true });
   }
 
   if (request.method === "GET" && segments[2] === "businesses") {
@@ -261,6 +341,17 @@ async function handleOwner(
       });
     }
 
+    if (request.method === "GET" && segments[4] === "notifications") {
+      const status = await env.DB.prepare(
+        `SELECT COUNT(*) AS pending,
+                SUM(CASE WHEN last_error IS NOT NULL THEN 1 ELSE 0 END) AS retrying
+         FROM notification_outbox WHERE booking_id IN (
+           SELECT id FROM bookings WHERE business_id = ?
+         ) AND delivered_at IS NULL`,
+      ).bind(businessId).first<{ pending: number; retrying: number | null }>();
+      return jsonOk({ pending: status?.pending || 0, retrying: status?.retrying || 0 });
+    }
+
     if (request.method === "GET" && segments[4] === "settings") {
       const bundle = await getBusinessBundleById(env, businessId);
       return jsonOk({ settings: ownerSettingsPayload(bundle) });
@@ -278,6 +369,18 @@ async function handleOwner(
     if (request.method === "PUT" && segments[4] === "working-hours") {
       return updateOwnerWorkingHours(request, env, businessId);
     }
+
+    if (request.method === "GET" && segments[4] === "availability-blocks") {
+      return listAvailabilityBlocks(env, businessId);
+    }
+
+    if (request.method === "POST" && segments[4] === "availability-blocks") {
+      return createAvailabilityBlock(request, env, businessId);
+    }
+
+    if (request.method === "DELETE" && segments[4] === "availability-blocks" && segments[5]) {
+      return deleteAvailabilityBlock(env, businessId, segments[5]);
+    }
   }
 
   if (segments[2] === "bookings" && segments[3] && segments[4] === "status") {
@@ -285,15 +388,56 @@ async function handleOwner(
       throw new HttpError(405, "method_not_allowed", "Method not allowed.");
     }
 
-    return updateBookingStatus(request, env, segments[3], identity);
+    return updateBookingStatus(request, env, segments[3], identity, ctx);
   }
 
   throw new HttpError(404, "not_found", "Endpoint not found.");
 }
 
+async function createOwnerBusiness(request: Request, env: Env, identity: OwnerIdentity) {
+  const body = createBusinessSchema.parse(await readJson(request));
+  const id = crypto.randomUUID();
+  const baseSlug = `${body.practitionerName}-${body.city}`
+    .normalize("NFKD").replace(/[\u0300-\u036f]/g, "")
+    .toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "").slice(0, 54) || "clinic";
+  let slug = baseSlug;
+  for (let attempt = 0; attempt < 5; attempt += 1) {
+    const existing = await env.DB.prepare("SELECT id FROM businesses WHERE slug = ?").bind(slug).first<{ id: string }>();
+    if (!existing) break;
+    slug = `${baseSlug}-${crypto.randomUUID().slice(0, 6)}`;
+  }
+  const now = new Date().toISOString();
+  const statements = [
+    env.DB.prepare(
+      `INSERT INTO businesses (id, slug, name, description, timezone, practitioner_name, specialty, city, region, accent_color)
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, '#0f766e')`,
+    ).bind(id, slug, body.businessName, body.description, body.timezone, body.practitionerName, body.specialty, body.city, body.region),
+    env.DB.prepare(
+      `INSERT INTO business_settings (business_id, slot_duration_minutes, owner_notification_email, booking_horizon_days)
+       VALUES (?, 30, ?, 60)`,
+    ).bind(id, identity.email),
+    env.DB.prepare(
+      `INSERT INTO business_members (id, business_id, email, role) VALUES (?, ?, ?, 'owner')`,
+    ).bind(crypto.randomUUID(), id, identity.email),
+  ];
+  const defaults = [
+    [0, 0], [1, 1], [2, 1], [3, 1], [4, 1], [5, 1], [6, 0],
+  ];
+  for (const [weekday, enabled] of defaults) {
+    statements.push(env.DB.prepare(
+      `INSERT INTO working_hours (id, business_id, weekday, enabled, start_time, end_time, created_at, updated_at)
+       VALUES (?, ?, ?, ?, '09:00', '17:00', ?, ?)`,
+    ).bind(crypto.randomUUID(), id, weekday, enabled, now, now));
+  }
+  await env.DB.batch(statements);
+  return jsonOk({ business: { id, slug, name: body.businessName } }, 201);
+}
+
 async function getBusinessBundleBySlug(env: Env, slug: string) {
   const business = await env.DB.prepare(
-    `SELECT id, slug, name, description, timezone FROM businesses WHERE slug = ?`,
+    `SELECT id, slug, name, description, timezone, practitioner_name, specialty,
+            practice_phone, address, city, region, latitude, longitude, accent_color, listed, privacy_notice
+     FROM businesses WHERE slug = ?`,
   )
     .bind(slug)
     .first<BusinessRow>();
@@ -312,7 +456,9 @@ async function getBusinessBundleBySlug(env: Env, slug: string) {
 
 async function getBusinessBundleById(env: Env, id: string) {
   const business = await env.DB.prepare(
-    `SELECT id, slug, name, description, timezone FROM businesses WHERE id = ?`,
+    `SELECT id, slug, name, description, timezone, practitioner_name, specialty,
+            practice_phone, address, city, region, latitude, longitude, accent_color, listed, privacy_notice
+     FROM businesses WHERE id = ?`,
   )
     .bind(id)
     .first<BusinessRow>();
@@ -331,7 +477,8 @@ async function getBusinessBundleById(env: Env, id: string) {
 
 async function getSettings(env: Env, businessId: string): Promise<SettingsRow> {
   const settings = await env.DB.prepare(
-    `SELECT slot_duration_minutes, owner_notification_email, turnstile_required
+    `SELECT slot_duration_minutes, owner_notification_email, turnstile_required,
+            booking_horizon_days
      FROM business_settings
      WHERE business_id = ?`,
   )
@@ -368,6 +515,9 @@ async function getAvailability(
   const to = url.searchParams.get("to") || addDaysIsoDate(from, 30);
 
   validateDateRange(from, to);
+  if (from < today || to > addDaysIsoDate(today, bundle.settings.booking_horizon_days)) {
+    throw new HttpError(400, "outside_booking_window", "Choose a date within the clinic's booking window.");
+  }
 
   const endExclusive = addDaysIsoDate(to, 1);
   const { results } = await env.DB.prepare(
@@ -386,7 +536,7 @@ async function getAvailability(
     .all<{ canonical_slot_start_utc: string }>();
 
   const bookedStarts = new Set(results.map((row) => normalizeUtcIso(row.canonical_slot_start_utc)));
-  return generateAvailabilitySlots(
+  const slots = generateAvailabilitySlots(
     from,
     to,
     bundle.business.timezone,
@@ -394,6 +544,116 @@ async function getAvailability(
     bundle.workingHours,
     bookedStarts,
   );
+  const blocks = await env.DB.prepare(
+    `SELECT start_utc, end_utc FROM availability_blocks
+     WHERE business_id = ? AND start_utc < ? AND end_utc > ?`,
+  ).bind(
+    bundle.business.id,
+    zonedTimeToUtc(endExclusive, "00:00", bundle.business.timezone).toISOString(),
+    zonedTimeToUtc(from, "00:00", bundle.business.timezone).toISOString(),
+  ).all<{ start_utc: string; end_utc: string }>();
+  return slots.filter((slot) => !blocks.results.some((block) =>
+    new Date(slot.startUtc).getTime() < new Date(block.end_utc).getTime() &&
+    new Date(slot.endUtc).getTime() > new Date(block.start_utc).getTime(),
+  ));
+}
+
+async function assertSlotUnblocked(env: Env, businessId: string, startUtc: string, endUtc: string) {
+  const block = await env.DB.prepare(
+    `SELECT id FROM availability_blocks
+     WHERE business_id = ? AND start_utc < ? AND end_utc > ? LIMIT 1`,
+  ).bind(businessId, endUtc, startUtc).first<{ id: string }>();
+  if (block) throw new HttpError(409, "slot_blocked", "This time is no longer available. Please choose another slot.");
+}
+
+async function searchDoctors(env: Env, url: URL): Promise<Response> {
+  const query = (url.searchParams.get("q") || "").trim().slice(0, 120);
+  const latitudeValue = url.searchParams.get("lat");
+  const longitudeValue = url.searchParams.get("lng");
+  const latitude = Number(latitudeValue);
+  const longitude = Number(longitudeValue);
+  const hasLocation = latitudeValue !== null && longitudeValue !== null && Number.isFinite(latitude) && Number.isFinite(longitude);
+  const pattern = `%${query}%`;
+  const { results } = await env.DB.prepare(
+    `SELECT slug, name, description, practitioner_name, specialty, practice_phone,
+            address, city, region, latitude, longitude
+     FROM businesses
+     WHERE listed = 1 AND (? = '' OR name LIKE ? OR practitioner_name LIKE ? OR
+           specialty LIKE ? OR city LIKE ? OR region LIKE ?)
+     ORDER BY name ASC LIMIT 500`,
+  ).bind(query, pattern, pattern, pattern, pattern, pattern).all<BusinessRow>();
+
+  const doctors = results.map((doctor) => {
+    const distanceKm = hasLocation && doctor.latitude !== null && doctor.longitude !== null
+      ? haversineKm(latitude, longitude, doctor.latitude, doctor.longitude)
+      : undefined;
+    return {
+      slug: doctor.slug,
+      businessName: doctor.name,
+      practitionerName: doctor.practitioner_name,
+      specialty: doctor.specialty,
+      description: doctor.description,
+      practicePhone: doctor.practice_phone,
+      address: doctor.address,
+      city: doctor.city,
+      region: doctor.region,
+      latitude: doctor.latitude,
+      longitude: doctor.longitude,
+      ...(distanceKm === undefined ? {} : { distanceKm: Math.round(distanceKm * 10) / 10 }),
+    };
+  }).sort((a, b) => {
+    if (hasLocation) return (a.distanceKm ?? Number.POSITIVE_INFINITY) - (b.distanceKm ?? Number.POSITIVE_INFINITY);
+    return `${a.city} ${a.practitionerName}`.localeCompare(`${b.city} ${b.practitionerName}`);
+  });
+
+  return jsonOk({ doctors });
+}
+
+function haversineKm(lat1: number, lon1: number, lat2: number, lon2: number) {
+  const radians = (degrees: number) => degrees * Math.PI / 180;
+  const dLat = radians(lat2 - lat1);
+  const dLon = radians(lon2 - lon1);
+  const value = Math.sin(dLat / 2) ** 2 + Math.cos(radians(lat1)) * Math.cos(radians(lat2)) * Math.sin(dLon / 2) ** 2;
+  return 6371 * 2 * Math.atan2(Math.sqrt(value), Math.sqrt(1 - value));
+}
+
+async function listAvailabilityBlocks(env: Env, businessId: string) {
+  const { results } = await env.DB.prepare(
+    `SELECT id, start_utc, end_utc, label FROM availability_blocks
+     WHERE business_id = ? AND end_utc > ? ORDER BY start_utc ASC LIMIT 200`,
+  ).bind(businessId, new Date().toISOString()).all<{ id: string; start_utc: string; end_utc: string; label: string }>();
+  return jsonOk({ blocks: results.map((block) => ({ id: block.id, startUtc: block.start_utc, endUtc: block.end_utc, label: block.label })) });
+}
+
+async function createAvailabilityBlock(request: Request, env: Env, businessId: string) {
+  const body = availabilityBlockSchema.parse(await readJson(request));
+  const bundle = await getBusinessBundleById(env, businessId);
+  const start = zonedTimeToUtc(body.date, body.startTime, bundle.business.timezone);
+  const end = zonedTimeToUtc(body.date, body.endTime, bundle.business.timezone);
+  if (end.getTime() <= start.getTime() || start.getTime() <= Date.now()) {
+    throw new HttpError(400, "invalid_block", "Choose a future time range with an end after its start.");
+  }
+  const appointmentConflict = await env.DB.prepare(
+    `SELECT id FROM bookings WHERE business_id = ? AND status = 'confirmed'
+     AND appointment_start_utc < ? AND appointment_end_utc > ? LIMIT 1`,
+  ).bind(businessId, end.toISOString(), start.toISOString()).first<{ id: string }>();
+  if (appointmentConflict) {
+    throw new HttpError(409, "appointment_conflict", "There is already a patient booking during part of this time. Cancel or reschedule it first.");
+  }
+  const id = crypto.randomUUID();
+  await env.DB.prepare(
+    `INSERT INTO availability_blocks (id, business_id, start_utc, end_utc, label)
+     VALUES (?, ?, ?, ?, ?)`,
+  ).bind(id, businessId, start.toISOString(), end.toISOString(), body.label).run();
+  return jsonOk({ block: { id, startUtc: start.toISOString(), endUtc: end.toISOString(), label: body.label } }, 201);
+}
+
+async function deleteAvailabilityBlock(env: Env, businessId: string, blockId: string) {
+  const result = await env.DB.prepare(
+    `DELETE FROM availability_blocks WHERE id = ? AND business_id = ?`,
+  ).bind(blockId, businessId).run();
+  if (!result.meta.changes) throw new HttpError(404, "block_not_found", "Unavailable time not found.");
+  return jsonOk({ deleted: true });
 }
 
 async function createPublicBooking(
@@ -415,6 +675,15 @@ async function createPublicBooking(
     bundle.settings.slot_duration_minutes,
     bundle.workingHours,
   );
+  await assertSlotUnblocked(env, bundle.business.id, slot.startUtc, slot.endUtc);
+
+  const latestBookableDate = addDaysIsoDate(
+    getZonedParts(new Date(), bundle.business.timezone).date,
+    bundle.settings.booking_horizon_days,
+  );
+  if (slot.localDate > latestBookableDate) {
+    throw new HttpError(400, "outside_booking_window", "That time is outside the clinic's booking window.");
+  }
 
   if (new Date(slot.startUtc).getTime() < Date.now() - 60_000) {
     throw new HttpError(400, "slot_in_past", "Please choose a future slot.");
@@ -434,6 +703,7 @@ async function createPublicBooking(
   const eventId = crypto.randomUUID();
   const now = new Date().toISOString();
   const managementToken = await newManagementToken(slot.endUtc);
+  const notificationId = crypto.randomUUID();
 
   try {
     await env.DB.batch([
@@ -445,6 +715,7 @@ async function createPublicBooking(
           customer_email,
           customer_phone,
           notes,
+          privacy_consent_at,
           appointment_start_utc,
           appointment_end_utc,
           canonical_slot_start_utc,
@@ -453,7 +724,7 @@ async function createPublicBooking(
           created_at,
           updated_at
         )
-        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, 'confirmed', ?, ?, ?)`,
+        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'confirmed', ?, ?, ?)`,
       ).bind(
         bookingId,
         bundle.business.id,
@@ -461,6 +732,7 @@ async function createPublicBooking(
         customerEmail,
         customerPhone,
         cleanOptionalText(body.notes),
+        now,
         slot.startUtc,
         slot.endUtc,
         slot.startUtc,
@@ -504,6 +776,7 @@ async function createPublicBooking(
         managementToken.expiresAt,
         now,
       ),
+      queueNotificationStatement(env, notificationId, bookingId, "booking", 0, now),
     ]);
   } catch (error) {
     const idempotentAfterRace = await getBookingByIdempotencyKey(
@@ -544,11 +817,11 @@ async function createPublicBooking(
 
   runInBackground(
     ctx,
-    sendBookingEmails(env, booking, bundle.business, bundle.settings, {
+    deliverNotification(env, notificationId, () => sendBookingEmails(env, booking, bundle.business, bundle.settings, {
       manageUrl,
       googleCalendarUrl,
       sequence: 0,
-    }),
+    })),
   );
 
   return jsonOk(
@@ -597,6 +870,7 @@ async function cancelManagedBooking(
   }
 
   const now = new Date().toISOString();
+  const notificationId = crypto.randomUUID();
   await env.DB.batch([
     env.DB.prepare(
       `UPDATE bookings
@@ -624,6 +898,7 @@ async function cancelManagedBooking(
       JSON.stringify({ source: "public_manage_link" }),
       now,
     ),
+    queueNotificationStatement(env, notificationId, booking.id, "cancel", 1, now),
   ]);
 
   const updated = await getManagedBookingById(env, booking.id, tokenHash);
@@ -632,15 +907,26 @@ async function cancelManagedBooking(
 
   runInBackground(
     ctx,
-    sendCancellationEmail(env, updated, businessFromManaged(updated), settingsFromManaged(updated), {
+    deliverNotification(env, notificationId, () => sendCancellationEmail(env, updated, businessFromManaged(updated), settingsFromManaged(updated), {
       manageUrl,
       sequence: 1,
-    }),
+    })),
   );
 
   return jsonOk({
     booking: managedBookingPayload(updated, appBaseUrl, body.token),
   });
+}
+
+async function deleteManagedBooking(request: Request, env: Env): Promise<Response> {
+  const body = cancelBookingSchema.parse(await readJson(request));
+  const { booking } = await getManagedBookingByToken(env, body.token);
+  if (booking.status === "confirmed" && new Date(booking.appointment_start_utc).getTime() > Date.now()) {
+    throw new HttpError(409, "booking_must_be_cancelled", "Cancel the upcoming appointment before deleting its details.");
+  }
+  await env.DB.prepare("DELETE FROM bookings WHERE id = ? AND business_id = ?")
+    .bind(booking.id, booking.business_id).run();
+  return jsonOk({ deleted: true });
 }
 
 async function rescheduleManagedBooking(
@@ -666,6 +952,15 @@ async function rescheduleManagedBooking(
     bundle.settings.slot_duration_minutes,
     bundle.workingHours,
   );
+  await assertSlotUnblocked(env, booking.business_id, slot.startUtc, slot.endUtc);
+
+  const latestBookableDate = addDaysIsoDate(
+    getZonedParts(new Date(), bundle.business.timezone).date,
+    bundle.settings.booking_horizon_days,
+  );
+  if (slot.localDate > latestBookableDate) {
+    throw new HttpError(400, "outside_booking_window", "That time is outside the clinic's booking window.");
+  }
 
   if (new Date(slot.startUtc).getTime() < Date.now() - 60_000) {
     throw new HttpError(400, "slot_in_past", "Please choose a future slot.");
@@ -698,6 +993,7 @@ async function rescheduleManagedBooking(
   }
 
   const now = new Date().toISOString();
+  const notificationId = crypto.randomUUID();
 
   try {
     await env.DB.batch([
@@ -734,6 +1030,7 @@ async function rescheduleManagedBooking(
         }),
         now,
       ),
+      queueNotificationStatement(env, notificationId, booking.id, "reschedule", 1, now),
     ]);
   } catch (error) {
     const conflictAfterRace = await env.DB.prepare(
@@ -766,11 +1063,11 @@ async function rescheduleManagedBooking(
 
   runInBackground(
     ctx,
-    sendBookingEmails(env, updated, businessFromManaged(updated), settingsFromManaged(updated), {
+    deliverNotification(env, notificationId, () => sendBookingEmails(env, updated, businessFromManaged(updated), settingsFromManaged(updated), {
       manageUrl,
       googleCalendarUrl,
       sequence: 1,
-    }),
+    })),
   );
 
   return jsonOk({
@@ -916,14 +1213,20 @@ async function updateOwnerSettings(
   await env.DB.batch([
     env.DB.prepare(
       `UPDATE businesses
-       SET name = ?, description = ?, timezone = ?, updated_at = ?
+       SET name = ?, description = ?, timezone = ?, practitioner_name = ?, specialty = ?,
+           practice_phone = ?, address = ?, city = ?, region = ?, latitude = ?, longitude = ?,
+           accent_color = ?, listed = ?, privacy_notice = ?, updated_at = ?
        WHERE id = ?`,
-    ).bind(body.businessName, body.description, body.timezone, now, businessId),
+    ).bind(
+      body.businessName, body.description, body.timezone, body.practitionerName, body.specialty,
+      body.practicePhone, body.address, body.city, body.region, body.latitude, body.longitude,
+      body.accentColor, body.listed ? 1 : 0, body.privacyNotice, now, businessId,
+    ),
     env.DB.prepare(
       `UPDATE business_settings
-       SET slot_duration_minutes = ?, owner_notification_email = ?, updated_at = ?
+       SET slot_duration_minutes = ?, owner_notification_email = ?, booking_horizon_days = ?, updated_at = ?
        WHERE business_id = ?`,
-    ).bind(body.slotDuration, cleanOptionalText(body.ownerEmail), now, businessId),
+    ).bind(body.slotDuration, cleanOptionalText(body.ownerEmail), body.bookingHorizonDays, now, businessId),
   ]);
 
   const bundle = await getBusinessBundleById(env, businessId);
@@ -984,6 +1287,7 @@ async function updateBookingStatus(
   env: Env,
   bookingId: string,
   identity: OwnerIdentity,
+  ctx: ExecutionContext,
 ): Promise<Response> {
   const body = statusRequestSchema.parse(await readJson(request));
   const booking = await getBookingById(env, bookingId);
@@ -995,6 +1299,9 @@ async function updateBookingStatus(
 
   const eventId = crypto.randomUUID();
   const now = new Date().toISOString();
+  const notificationId = body.status === "cancelled" && booking.status !== "cancelled"
+    ? crypto.randomUUID()
+    : null;
 
   try {
     await env.DB.batch([
@@ -1026,6 +1333,7 @@ async function updateBookingStatus(
         JSON.stringify({ source: "owner_api" }),
         now,
       ),
+      ...(notificationId ? [queueNotificationStatement(env, notificationId, bookingId, "cancel", 1, now)] : []),
     ]);
   } catch (error) {
     if (body.status === "confirmed") {
@@ -1039,7 +1347,12 @@ async function updateBookingStatus(
     throw error;
   }
 
-  return jsonOk({ booking: mapOwnerBooking(await getBookingById(env, bookingId)) });
+  const updatedBooking = await getBookingById(env, bookingId);
+  if (body.status === "cancelled" && booking.status !== "cancelled") {
+    const bundle = await getBusinessBundleById(env, booking.business_id);
+    runInBackground(ctx, deliverNotification(env, notificationId!, () => sendProviderCancellationEmail(env, updatedBooking, bundle.business)));
+  }
+  return jsonOk({ booking: mapOwnerBooking(updatedBooking) });
 }
 
 function runInBackground(ctx: ExecutionContext, promise: Promise<unknown>) {
@@ -1054,6 +1367,149 @@ function runInBackground(ctx: ExecutionContext, promise: Promise<unknown>) {
   }
 
   void guarded;
+}
+
+function queueNotificationStatement(
+  env: Env,
+  id: string,
+  bookingId: string,
+  kind: "booking" | "reschedule" | "cancel",
+  sequence: number,
+  now: string,
+) {
+  return env.DB.prepare(
+    `INSERT INTO notification_outbox (id, booking_id, kind, sequence, created_at, next_attempt_at)
+     VALUES (?, ?, ?, ?, ?, ?)`,
+  ).bind(id, bookingId, kind, sequence, now, now);
+}
+
+async function deliverNotification(env: Env, notificationId: string, send: () => Promise<void>) {
+  try {
+    await send();
+    await env.DB.prepare(
+      `UPDATE notification_outbox SET delivered_at = ?, attempts = attempts + 1, last_error = NULL
+       WHERE id = ? AND delivered_at IS NULL`,
+    ).bind(new Date().toISOString(), notificationId).run();
+  } catch (error) {
+    const row = await env.DB.prepare("SELECT attempts FROM notification_outbox WHERE id = ?")
+      .bind(notificationId).first<{ attempts: number }>();
+    const attempts = (row?.attempts || 0) + 1;
+    const retryMinutes = Math.min(360, 5 * 2 ** Math.min(attempts, 6));
+    await env.DB.prepare(
+      `UPDATE notification_outbox SET attempts = ?, next_attempt_at = ?, last_error = ?
+       WHERE id = ? AND delivered_at IS NULL`,
+    ).bind(
+      attempts,
+      new Date(Date.now() + retryMinutes * 60_000).toISOString(),
+      (error instanceof Error ? error.message : String(error)).slice(0, 500),
+      notificationId,
+    ).run();
+    throw error;
+  }
+}
+
+async function processPendingNotifications(env: Env) {
+  const now = new Date().toISOString();
+  const { results } = await env.DB.prepare(
+    `SELECT id, booking_id, kind, sequence, attempts FROM notification_outbox
+     WHERE delivered_at IS NULL AND next_attempt_at <= ?
+     ORDER BY created_at ASC LIMIT 50`,
+  ).bind(now).all<{ id: string; booking_id: string; kind: "booking" | "reschedule" | "cancel"; sequence: number; attempts: number }>();
+
+  for (const item of results) {
+    const claimedUntil = new Date(Date.now() + 10 * 60_000).toISOString();
+    const claim = await env.DB.prepare(
+      `UPDATE notification_outbox SET next_attempt_at = ?
+       WHERE id = ? AND delivered_at IS NULL AND next_attempt_at <= ?`,
+    ).bind(claimedUntil, item.id, now).run();
+    if (!claim.meta.changes) continue;
+
+    try {
+      await deliverNotification(env, item.id, async () => {
+        const booking = await getBookingById(env, item.booking_id);
+        const bundle = await getBusinessBundleById(env, booking.business_id);
+        if (item.kind !== "cancel" && booking.status !== "confirmed") return;
+
+        const token = await newManagementToken(booking.appointment_end_utc);
+        const tokenNow = new Date().toISOString();
+        await env.DB.prepare(
+          `INSERT INTO customer_cancellation_tokens (token_hash, booking_id, business_id, expires_at, created_at)
+           VALUES (?, ?, ?, ?, ?)`,
+        ).bind(token.hash, booking.id, booking.business_id, token.expiresAt, tokenNow).run();
+        const manageUrl = buildManageUrl(
+          (env.PUBLIC_APP_URL || "").trim().replace(/\/$/, ""),
+          token.token,
+        );
+        if (!env.PUBLIC_APP_URL) throw new Error("PUBLIC_APP_URL must be configured to retry booking email.");
+
+        if (item.kind === "cancel") {
+          const managed = await getManagedBookingById(env, booking.id, token.hash);
+          await sendCancellationEmail(env, managed, bundle.business, bundle.settings, { manageUrl, sequence: item.sequence });
+        } else {
+          const googleCalendarUrl = buildGoogleCalendarUrl(booking, bundle.business, manageUrl);
+          await sendBookingEmails(env, booking, bundle.business, bundle.settings, {
+            manageUrl,
+            googleCalendarUrl,
+            sequence: item.kind === "reschedule" ? Math.max(1, item.sequence) : 0,
+          });
+        }
+      });
+    } catch (error) {
+      console.error("Queued appointment notification delivery failed", { notificationId: item.id, error });
+    }
+  }
+}
+
+async function sendDueAppointmentReminders(env: Env) {
+  const now = new Date();
+  const soon = new Date(now.getTime() + 25 * 60 * 60 * 1000);
+  const { results } = await env.DB.prepare(
+    `SELECT id FROM bookings
+     WHERE status = 'confirmed' AND reminder_sent_at IS NULL
+       AND appointment_start_utc > ? AND appointment_start_utc <= ?
+     ORDER BY appointment_start_utc ASC LIMIT 100`,
+  ).bind(now.toISOString(), soon.toISOString()).all<{ id: string }>();
+
+  for (const row of results) {
+    try {
+      const booking = await getBookingById(env, row.id);
+      const bundle = await getBusinessBundleById(env, booking.business_id);
+      const display = bookingDisplay(booking, bundle.business);
+      await sendCloudflareEmail(env, {
+        to: booking.customer_email,
+        subject: `Reminder: your appointment with ${bundle.business.name}`,
+        text: [
+          `Hi ${booking.customer_name},`,
+          "",
+          `This is a reminder of your appointment tomorrow or soon with ${bundle.business.name}.`,
+          `Time: ${display.date} at ${display.startTime} (${bundle.business.timezone})`,
+          "",
+          "Use the manage link in your original confirmation if you need to make a change.",
+        ].join("\n"),
+        html: emailShell(`<h1 style="font-size:22px">Appointment reminder</h1><p>Hi ${escapeHtml(booking.customer_name)},</p><p>This is a reminder of your appointment with ${escapeHtml(bundle.business.name)}.</p><p><strong>${escapeHtml(display.date)} at ${escapeHtml(display.startTime)}</strong><br>${escapeHtml(bundle.business.timezone)}</p>`),
+      });
+      await env.DB.prepare("UPDATE bookings SET reminder_sent_at = ? WHERE id = ? AND reminder_sent_at IS NULL")
+        .bind(new Date().toISOString(), booking.id).run();
+    } catch (error) {
+      console.error("Appointment reminder delivery failed", { bookingId: row.id, error });
+    }
+  }
+}
+
+async function sendProviderCancellationEmail(env: Env, booking: BookingRow, business: BusinessRow) {
+  const display = bookingDisplay(booking, business);
+  await sendCloudflareEmail(env, {
+    to: booking.customer_email,
+    subject: `Appointment cancelled by ${business.name}`,
+    text: [
+      `Hi ${booking.customer_name},`,
+      "",
+      `The practice has cancelled your appointment on ${display.date} at ${display.startTime}.`,
+      "Please contact the practice to arrange another time.",
+      business.practice_phone ? `Phone: ${business.practice_phone}` : "",
+    ].filter(Boolean).join("\n"),
+    html: emailShell(`<h1 style="font-size:22px">Appointment cancelled</h1><p>Hi ${escapeHtml(booking.customer_name)},</p><p>The practice has cancelled your appointment on <strong>${escapeHtml(display.date)} at ${escapeHtml(display.startTime)}</strong>.</p><p>Please contact the practice to arrange another time.</p>${business.practice_phone ? `<p>Phone: ${escapeHtml(business.practice_phone)}</p>` : ""}`),
+  });
 }
 
 async function sendBookingEmails(
@@ -1229,8 +1685,7 @@ async function sendCloudflareEmail(
   },
 ) {
   if (!env.EMAIL || !env.EMAIL_FROM_ADDRESS) {
-    console.info("Artemis Booking email skipped because Cloudflare Email Sending is not configured.");
-    return;
+    throw new Error("Cloudflare Email Sending and EMAIL_FROM_ADDRESS must be configured.");
   }
 
   try {
@@ -1244,6 +1699,7 @@ async function sendCloudflareEmail(
     });
   } catch (error) {
     console.error("Artemis Booking email failed", error);
+    throw error;
   }
 }
 
@@ -1475,6 +1931,17 @@ function businessFromManaged(booking: ManagedBookingRow): BusinessRow {
     name: booking.business_name,
     description: "",
     timezone: booking.business_timezone,
+    practitioner_name: booking.business_name,
+    specialty: "",
+    practice_phone: "",
+    address: "",
+    city: "",
+    region: "",
+    latitude: null,
+    longitude: null,
+    accent_color: "#0f766e",
+    listed: 0,
+    privacy_notice: "",
   };
 }
 
@@ -1483,6 +1950,7 @@ function settingsFromManaged(booking: ManagedBookingRow): SettingsRow {
     slot_duration_minutes: booking.slot_duration_minutes,
     owner_notification_email: booking.owner_notification_email,
     turnstile_required: 0,
+    booking_horizon_days: 60,
   };
 }
 
@@ -1702,7 +2170,19 @@ function publicBusinessPayload(bundle: Awaited<ReturnType<typeof getBusinessBund
     name: bundle.business.name,
     description: bundle.business.description,
     timezone: bundle.business.timezone,
+    practitionerName: bundle.business.practitioner_name,
+    specialty: bundle.business.specialty,
+    practicePhone: bundle.business.practice_phone,
+    address: bundle.business.address,
+    city: bundle.business.city,
+    region: bundle.business.region,
+    latitude: bundle.business.latitude,
+    longitude: bundle.business.longitude,
+    accentColor: bundle.business.accent_color,
+    listed: Boolean(bundle.business.listed),
+    privacyNotice: bundle.business.privacy_notice,
     slotDuration: bundle.settings.slot_duration_minutes,
+    bookingHorizonDays: bundle.settings.booking_horizon_days,
     turnstileRequired,
     turnstileSiteKey: turnstileRequired ? env.TURNSTILE_SITE_KEY || "" : "",
     googleClientId: publicGoogleClientId(env.GOOGLE_CLIENT_ID),
@@ -1714,9 +2194,21 @@ function ownerSettingsPayload(bundle: Awaited<ReturnType<typeof getBusinessBundl
     businessId: bundle.business.id,
     slug: bundle.business.slug,
     businessName: bundle.business.name,
+    practitionerName: bundle.business.practitioner_name,
+    specialty: bundle.business.specialty,
+    practicePhone: bundle.business.practice_phone,
+    address: bundle.business.address,
+    city: bundle.business.city,
+    region: bundle.business.region,
+    latitude: bundle.business.latitude,
+    longitude: bundle.business.longitude,
+    accentColor: bundle.business.accent_color,
+    privacyNotice: bundle.business.privacy_notice,
+    listed: Boolean(bundle.business.listed),
     description: bundle.business.description,
     timezone: bundle.business.timezone,
     slotDuration: bundle.settings.slot_duration_minutes,
+    bookingHorizonDays: bundle.settings.booking_horizon_days,
     ownerEmail: bundle.settings.owner_notification_email || "",
     workingHours: bundle.workingHours.map(toClientWorkingHour),
   };

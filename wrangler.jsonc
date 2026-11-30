@@ -4,6 +4,7 @@
   "main": "./worker/src/index.ts",
   "compatibility_date": "2026-08-07",
   "compatibility_flags": ["nodejs_compat"],
+  "triggers": { "crons": ["*/15 * * * *"] },
   "secrets": {
     "required": ["TURNSTILE_SECRET_KEY"]
   },

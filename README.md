@@ -1,6 +1,6 @@
 # Artemis Booking
 
-Artemis Booking is an appointment scheduling platform for businesses and organizations that manage frequent appointments.
+Artemis Booking helps medical practices publish availability so patients can book online at any time. Practice owners manage weekly hours, block one-off time away, receive booking notifications, and share a direct booking page. Find My Doc lists practices that opt into public discovery.
 
 The active stack is:
 
@@ -27,7 +27,7 @@ npm run dev
 
 `npm run dev` builds the Vite app and serves the Worker plus static assets through Wrangler at `http://127.0.0.1:8787`.
 The example `.dev.vars` leaves Turnstile unset so local bookings use the explicit development bypass. Add real Turnstile keys only when you want to test the widget locally.
-Email delivery is skipped until the Cloudflare `EMAIL` binding and `EMAIL_FROM_ADDRESS` are configured. The sender domain must be onboarded to Cloudflare Email Service.
+Email delivery requires the Cloudflare `EMAIL` binding and `EMAIL_FROM_ADDRESS`. The sender domain must be onboarded to Cloudflare Email Service. Owner settings include a delivery status and a test email action. Appointment messages are queued and retried by the Worker; reminders run every 15 minutes. Configure the email binding before enabling this in production.
 
 For frontend-only iteration, run the Worker and Vite separately:
 
@@ -65,11 +65,13 @@ Remote deployment is intentionally not automatic.
 8. Add Godfrey and Vincent's approved email addresses to the Access policy.
 9. Update the D1 `business_members` rows so those exact lowercased emails are members of Artemis Booking.
 10. Apply remote migrations with `npm run migrations:remote`.
-    Migration `0005` updates the seeded business display name to Artemis Booking if it still has an old default name.
+    Migration `0005` updates the seeded business display name to Artemis Booking if it still has an old default name. Migrations `0006`–`0008` add clinic profiles, blocked times, booking horizons, patient privacy consent and notification retries.
 11. Set `PUBLIC_APP_URL` to the production booking origin so emailed manage links are stable.
 12. Onboard the sender domain in Cloudflare Email Service and set `EMAIL_FROM_ADDRESS`.
 13. Optional: create a Google OAuth web client and set `GOOGLE_CLIENT_ID` to enable the quick-fill button.
 14. Deploy only after approval with `npm run deploy -- --env production`.
+
+Before a practice accepts live bookings, complete its clinician profile, notification email, timezone, location coordinates and practice-specific privacy notice. Send a test email, verify the public booking page and set working hours. Practices can block one-off time away for leave or appointments made outside Artemis. Calendar sync and subscription billing are not configured in this release; pilot clinics need to keep outside appointments reflected using blocked times.
 
 `GOOGLE_CLIENT_ID` must be the OAuth **Web application Client ID**, for example
 `1234567890-example.apps.googleusercontent.com`. Do not use the Google Cloud project ID;

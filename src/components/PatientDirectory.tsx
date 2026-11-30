@@ -66,7 +66,7 @@ export const PatientDirectory: React.FC = () => {
           </CardHeader>
           <CardContent>
             {filteredPatients.length === 0 ? (
-              <div className="flex h-48 items-center justify-center rounded-lg border border-dashed border-black/10 bg-white/50 text-sm text-muted-foreground">
+              <div className="glass-surface flex h-48 items-center justify-center rounded-lg border-dashed text-sm text-muted-foreground">
                 No past patients match this search
               </div>
             ) : (
@@ -128,7 +128,7 @@ export const PatientDirectory: React.FC = () => {
           </CardHeader>
           <CardContent>
             {!selectedPatient ? (
-              <div className="flex h-48 items-center justify-center rounded-lg border border-dashed border-black/10 bg-white/50 text-sm text-muted-foreground">
+              <div className="glass-surface flex h-48 items-center justify-center rounded-lg border-dashed text-sm text-muted-foreground">
                 No patient selected
               </div>
             ) : (
@@ -150,7 +150,7 @@ export const PatientDirectory: React.FC = () => {
                   <p className="mb-2 text-sm font-medium text-muted-foreground">Visit History</p>
                   <div className="space-y-2">
                     {selectedPatient.visits.slice(0, 6).map((visit) => (
-                      <div key={visit.id} className="rounded-lg border border-black/10 bg-white/55 p-3">
+                      <div key={visit.id} className="rounded-lg glass-surface p-3">
                         <div className="flex items-start justify-between gap-3">
                           <div>
                             <div className="flex items-center gap-2 text-sm font-medium">
@@ -178,7 +178,7 @@ export const PatientDirectory: React.FC = () => {
 
 function DetailMetric({ label, value }: { label: string; value: number }) {
   return (
-    <div className="rounded-lg border border-black/10 bg-white/55 p-3">
+    <div className="rounded-lg glass-surface p-3">
       <p className="text-xs font-medium text-muted-foreground">{label}</p>
       <p className="mt-1 text-2xl font-semibold">{value}</p>
     </div>
@@ -187,7 +187,7 @@ function DetailMetric({ label, value }: { label: string; value: number }) {
 
 function StatusBadge({ status }: { status: BookingStatus }) {
   return (
-    <Badge variant="outline" className="border-black/10 bg-white/70 text-xs font-medium">
+    <Badge variant="outline" className="glass-control text-xs font-medium">
       {STATUS_LABELS[status]}
     </Badge>
   );

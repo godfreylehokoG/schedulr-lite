@@ -53,4 +53,37 @@ describe('api responses', () => {
       businessName: 'Artemis Booking',
     });
   });
+
+  it.each([
+    ['ZeroBooker', 'Artemis Booking'],
+    ['Zero Booking', 'Artemis Booking'],
+    ['ZeroBooking', 'Artemis Booking'],
+    ['Northside Clinic', 'Northside Clinic'],
+  ])('uses the correct public business name for %s', async (name, expectedName) => {
+    vi.stubGlobal(
+      'fetch',
+      vi.fn().mockResolvedValue(
+        Response.json({
+          ok: true,
+          data: {
+            business: {
+              id: 'business-1',
+              slug: 'zero-booker',
+              name,
+              description: 'Book an appointment',
+              timezone: 'Africa/Johannesburg',
+              slotDuration: 30,
+              turnstileRequired: false,
+              turnstileSiteKey: '',
+              googleClientId: '',
+            },
+          },
+        }),
+      ),
+    );
+
+    await expect(api.getPublicBusiness('zero-booker')).resolves.toMatchObject({
+      businessName: expectedName,
+    });
+  });
 });

@@ -2,105 +2,98 @@
 @tailwind components;
 @tailwind utilities;
 
-/* Artemis Booking design tokens. All colors are HSL. */
+/* Calm clinic palette. Keep availability states clear and high contrast. */
 
 @layer base {
   :root {
-    --background: 0 0% 97%;
-    --foreground: 0 0% 5%;
+    --background: 210 30% 98%;
+    --foreground: 215 28% 17%;
 
     --card: 0 0% 100%;
-    --card-foreground: 0 0% 5%;
+    --card-foreground: 215 28% 17%;
 
     --popover: 0 0% 100%;
-    --popover-foreground: 0 0% 5%;
+    --popover-foreground: 215 28% 17%;
 
-    --primary: 0 0% 5%;
-    --primary-foreground: 0 0% 98%;
+    --primary: 174 74% 28%;
+    --primary-foreground: 0 0% 100%;
 
-    --secondary: 0 0% 92%;
-    --secondary-foreground: 0 0% 5%;
+    --secondary: 210 24% 94%;
+    --secondary-foreground: 215 28% 17%;
 
-    --muted: 0 0% 94%;
-    --muted-foreground: 0 0% 40%;
+    --muted: 210 24% 94%;
+    --muted-foreground: 215 12% 42%;
 
-    --accent: 0 0% 90%;
-    --accent-foreground: 0 0% 5%;
+    --accent: 174 60% 92%;
+    --accent-foreground: 174 74% 20%;
 
-    --success: 0 0% 5%;
-    --success-foreground: 0 0% 98%;
+    --success: 151 55% 38%;
+    --success-foreground: 0 0% 100%;
 
-    --warning: 0 0% 22%;
-    --warning-foreground: 0 0% 98%;
+    --warning: 35 90% 44%;
+    --warning-foreground: 0 0% 100%;
 
-    --available: 0 0% 5%;
-    --available-foreground: 0 0% 5%;
+    --available: 151 55% 38%;
+    --available-foreground: 0 0% 100%;
 
-    --booked: 0 0% 82%;
-    --booked-foreground: 0 0% 5%;
+    --booked: 210 16% 91%;
+    --booked-foreground: 215 12% 42%;
 
-    --destructive: 0 0% 5%;
-    --destructive-foreground: 0 0% 98%;
+    --destructive: 0 72% 45%;
+    --destructive-foreground: 0 0% 100%;
 
-    --border: 0 0% 86%;
-    --input: 0 0% 86%;
-    --ring: 0 0% 5%;
+    --border: 214 20% 87%;
+    --input: 214 20% 82%;
+    --ring: 174 74% 28%;
 
     --radius: 0.5rem;
 
-    --sidebar-background: 0 0% 98%;
-
-    --sidebar-foreground: 240 5.3% 26.1%;
-
-    --sidebar-primary: 240 5.9% 10%;
-
-    --sidebar-primary-foreground: 0 0% 98%;
-
-    --sidebar-accent: 240 4.8% 95.9%;
-
-    --sidebar-accent-foreground: 240 5.9% 10%;
-
-    --sidebar-border: 220 13% 91%;
-
-    --sidebar-ring: 217.2 91.2% 59.8%;
+    --sidebar-background: 210 30% 98%;
+    --sidebar-foreground: 215 28% 17%;
+    --sidebar-primary: 174 74% 28%;
+    --sidebar-primary-foreground: 0 0% 100%;
+    --sidebar-accent: 174 60% 92%;
+    --sidebar-accent-foreground: 174 74% 20%;
+    --sidebar-border: 214 20% 87%;
+    --sidebar-ring: 174 74% 28%;
   }
 
   .dark {
-    --background: 0 0% 4%;
-    --foreground: 0 0% 96%;
-
-    --card: 0 0% 8%;
-    --card-foreground: 0 0% 96%;
-
-    --popover: 0 0% 8%;
-    --popover-foreground: 0 0% 96%;
-
-    --primary: 0 0% 96%;
-    --primary-foreground: 0 0% 5%;
-
-    --secondary: 0 0% 14%;
-    --secondary-foreground: 0 0% 96%;
-
-    --muted: 0 0% 13%;
-    --muted-foreground: 0 0% 64%;
-
-    --accent: 0 0% 18%;
-    --accent-foreground: 0 0% 96%;
-
-    --destructive: 0 0% 96%;
-    --destructive-foreground: 0 0% 5%;
-
-    --border: 0 0% 20%;
-    --input: 0 0% 20%;
-    --ring: 0 0% 96%;
-    --sidebar-background: 240 5.9% 10%;
-    --sidebar-foreground: 240 4.8% 95.9%;
-    --sidebar-primary: 224.3 76.3% 48%;
-    --sidebar-primary-foreground: 0 0% 100%;
-    --sidebar-accent: 240 3.7% 15.9%;
-    --sidebar-accent-foreground: 240 4.8% 95.9%;
-    --sidebar-border: 240 3.7% 15.9%;
-    --sidebar-ring: 217.2 91.2% 59.8%;
+    --background: 215 28% 10%;
+    --foreground: 210 30% 96%;
+    --card: 215 24% 14%;
+    --card-foreground: 210 30% 96%;
+    --popover: 215 24% 14%;
+    --popover-foreground: 210 30% 96%;
+    --primary: 174 65% 44%;
+    --primary-foreground: 215 28% 10%;
+    --secondary: 215 20% 19%;
+    --secondary-foreground: 210 30% 96%;
+    --muted: 215 20% 19%;
+    --muted-foreground: 214 15% 70%;
+    --accent: 174 40% 23%;
+    --accent-foreground: 174 60% 86%;
+    --destructive: 0 62% 48%;
+    --destructive-foreground: 0 0% 100%;
+    --success: 151 50% 48%;
+    --success-foreground: 215 28% 10%;
+    --warning: 35 82% 52%;
+    --warning-foreground: 215 28% 10%;
+    --available: 151 50% 48%;
+    --available-foreground: 215 28% 10%;
+    --booked: 215 15% 27%;
+    --booked-foreground: 214 15% 76%;
+    --border: 215 15% 27%;
+    --input: 215 15% 30%;
+    --ring: 174 65% 44%;
+    --sidebar-background: 215 28% 10%;
+    --sidebar-foreground: 210 30% 96%;
+    --sidebar-primary: 174 65% 44%;
+    --sidebar-primary-foreground: 215 28% 10%;
+    --sidebar-accent: 174 40% 23%;
+    --sidebar-accent-foreground: 174 60% 86%;
+    --sidebar-border: 215 15% 27%;
+    --sidebar-ring: 174 65% 44%;
   }
 }
 
@@ -112,13 +105,27 @@
   body {
     @apply bg-background text-foreground antialiased;
     min-height: 100vh;
-    background:
-      linear-gradient(180deg, hsl(0 0% 100%) 0%, hsl(0 0% 97%) 42%, hsl(0 0% 94%) 100%);
+    background: hsl(var(--background));
     font-family: -apple-system, BlinkMacSystemFont, "SF Pro Text", "Segoe UI", sans-serif;
     letter-spacing: 0;
   }
 
   ::selection {
-    @apply bg-foreground text-background;
+    @apply bg-primary text-primary-foreground;
   }
 }
+
+@layer components {
+  .glass-surface {
+    border: 1px solid hsl(var(--border));
+    background-color: hsl(var(--card));
+    box-shadow: 0 8px 24px rgba(15, 23, 42, 0.045);
+  }
+
+  .glass-control {
+    border: 1px solid hsl(var(--border));
+    background-color: hsl(var(--card));
+    box-shadow: 0 1px 2px rgba(15, 23, 42, 0.04);
+  }
+}
+

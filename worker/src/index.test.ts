@@ -7,6 +7,17 @@ interface FakeBusiness {
   name: string;
   description: string;
   timezone: string;
+  practitioner_name: string;
+  specialty: string;
+  practice_phone: string;
+  address: string;
+  city: string;
+  region: string;
+  latitude: number | null;
+  longitude: number | null;
+  accent_color: string;
+  listed: number;
+  privacy_notice: string;
 }
 
 interface FakeBooking {
@@ -68,11 +79,23 @@ class FakeD1 {
     name: 'Artemis Booking',
     description: 'Book an appointment with Zero Index',
     timezone: 'Africa/Johannesburg',
+    practitioner_name: 'Artemis Booking',
+    specialty: '',
+    practice_phone: '',
+    address: '',
+    city: '',
+    region: '',
+    latitude: null,
+    longitude: null,
+    accent_color: '#0f766e',
+    listed: 0,
+    privacy_notice: '',
   };
   settings = {
     slot_duration_minutes: 30,
     owner_notification_email: null,
     turnstile_required: 1,
+    booking_horizon_days: 60,
   };
   workingHours = [
     { weekday: 1, enabled: 1, start_time: '09:00', end_time: '10:00' },
@@ -155,8 +178,8 @@ class FakeD1 {
   run(sql: string, bindings: unknown[]) {
     if (sql.includes('INSERT INTO bookings')) {
       const businessId = bindings[1] as string;
-      const slotStart = bindings[8] as string;
-      const idempotencyKey = bindings[9] as string;
+      const slotStart = bindings[9] as string;
+      const idempotencyKey = bindings[10] as string;
 
       if (
         this.bookings.some(
@@ -185,13 +208,13 @@ class FakeD1 {
         customer_email: bindings[3] as string,
         customer_phone: bindings[4] as string | null,
         notes: bindings[5] as string | null,
-        appointment_start_utc: bindings[6] as string,
-        appointment_end_utc: bindings[7] as string,
+        appointment_start_utc: bindings[7] as string,
+        appointment_end_utc: bindings[8] as string,
         canonical_slot_start_utc: slotStart,
         status: 'confirmed',
         idempotency_key: idempotencyKey,
-        created_at: bindings[10] as string,
-        updated_at: bindings[11] as string,
+        created_at: bindings[11] as string,
+        updated_at: bindings[12] as string,
       });
     }
 
@@ -258,6 +281,17 @@ function makeEnv(db = new FakeD1()): Env {
   };
 }
 
+function nextBusinessSlotUtc() {
+  const now = new Date();
+  const daysUntilMonday = ((8 - now.getUTCDay()) % 7) + 7;
+  return new Date(Date.UTC(
+    now.getUTCFullYear(),
+    now.getUTCMonth(),
+    now.getUTCDate() + daysUntilMonday,
+    7,
+  )).toISOString();
+}
+
 describe('Artemis Booking Worker API', () => {
   it('returns public business metadata without owner-only fields', async () => {
     const response = await worker.fetch(
@@ -282,9 +316,10 @@ describe('Artemis Booking Worker API', () => {
     const db = new FakeD1();
     const env = makeEnv(db);
     const payload = {
-      slotStartUtc: '2026-08-10T07:00:00.000Z',
+      slotStartUtc: nextBusinessSlotUtc(),
       customerName: 'First Customer',
       customerEmail: 'first@example.com',
+      privacyAccepted: true,
       idempotencyKey: 'first-request',
       turnstileToken: 'dev-turnstile-token',
     };
@@ -328,9 +363,10 @@ describe('Artemis Booking Worker API', () => {
       new Request('http://localhost:8787/api/public/business/zero-booker/bookings', {
         method: 'POST',
         body: JSON.stringify({
-          slotStartUtc: '2026-08-10T07:00:00.000Z',
+          slotStartUtc: nextBusinessSlotUtc(),
           customerName: 'Manage Customer',
           customerEmail: 'manage@example.com',
+          privacyAccepted: true,
           idempotencyKey: 'manage-request',
           turnstileToken: 'dev-turnstile-token',
         }),

@@ -1,14 +1,16 @@
 import React, { useCallback, useState } from 'react';
+import { Link } from 'react-router-dom';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { Textarea } from '@/components/ui/textarea';
 import { useBooking } from '@/contexts/BookingContext';
 import { useToast } from '@/hooks/use-toast';
-import { downloadIcsFile } from '@/lib/calendarUtils';
 import { ApiError } from '@/lib/api';
 import { TurnstileWidget } from '@/components/TurnstileWidget';
 import { GoogleQuickFillButton } from '@/components/GoogleQuickFillButton';
+import { Checkbox } from '@/components/ui/checkbox';
+import { BookingConfirmation } from '@/types/booking';
 import { User, Mail, Phone, MessageSquare, Calendar, Clock, Loader2 } from 'lucide-react';
 
 interface BookingFormProps {
@@ -21,6 +23,8 @@ export const BookingForm: React.FC<BookingFormProps> = ({ selectedSlotId, onClos
   const { toast } = useToast();
   const [submitting, setSubmitting] = useState(false);
   const [turnstileToken, setTurnstileToken] = useState('');
+  const [privacyAccepted, setPrivacyAccepted] = useState(false);
+  const [confirmation, setConfirmation] = useState<BookingConfirmation | null>(null);
   const [formData, setFormData] = useState({
     customerName: '',
     customerEmail: '',
@@ -30,7 +34,7 @@ export const BookingForm: React.FC<BookingFormProps> = ({ selectedSlotId, onClos
 
   const selectedSlot = timeSlots.find((slot) => slot.id === selectedSlotId);
   const turnstileRequired = Boolean(settings.turnstileRequired);
-  const canSubmit = !submitting && (!turnstileRequired || Boolean(turnstileToken));
+  const canSubmit = !submitting && privacyAccepted && (!turnstileRequired || Boolean(turnstileToken));
 
   const handleGoogleProfile = useCallback(
     (profile: { name: string; email: string }) => {
@@ -73,44 +77,11 @@ export const BookingForm: React.FC<BookingFormProps> = ({ selectedSlotId, onClos
     try {
       const confirmation = await bookTimeSlot(
         selectedSlotId,
-        formData,
+        { ...formData, privacyAccepted: true },
         turnstileRequired ? turnstileToken : 'dev-turnstile-token',
         crypto.randomUUID(),
       );
-
-      toast({
-        title: 'Booking Confirmed!',
-        description: confirmation.manageUrl
-          ? `Your appointment is scheduled for ${confirmation.date} at ${confirmation.startTime}. Confirmation email sent.`
-          : `Your appointment is scheduled for ${confirmation.date} at ${confirmation.startTime}.`,
-      });
-
-      const calendarBooking = {
-        id: confirmation.id,
-        businessId: settings.businessId || '',
-        ...formData,
-        appointmentStartUtc: confirmation.appointmentStartUtc,
-        appointmentEndUtc: confirmation.appointmentEndUtc,
-        timeSlot: {
-          ...selectedSlot!,
-          date: confirmation.date,
-          startTime: confirmation.startTime,
-          endTime: confirmation.endTime,
-          isBooked: true,
-          bookedBy: formData.customerName,
-          bookedAt: new Date(),
-        },
-        status: confirmation.status,
-        createdAt: new Date(),
-      };
-
-      setTimeout(() => {
-        if (window.confirm('Would you like to download a calendar file for this appointment?')) {
-          downloadIcsFile(calendarBooking, settings.businessName);
-        }
-      }, 300);
-
-      onClose();
+      setConfirmation(confirmation);
     } catch (error) {
       const description =
         error instanceof ApiError
@@ -132,6 +103,19 @@ export const BookingForm: React.FC<BookingFormProps> = ({ selectedSlotId, onClos
 
   if (!selectedSlot) {
     return null;
+  }
+
+  if (confirmation) {
+    return <div className="mx-auto w-full max-w-md space-y-5 text-center">
+      <div className="mx-auto flex h-14 w-14 items-center justify-center rounded-full bg-accent text-primary"><Calendar className="h-7 w-7" /></div>
+      <div><h3 className="text-2xl font-semibold">Appointment booked</h3><p className="mt-2 text-muted-foreground">Your time with {settings.practitionerName || settings.businessName} is reserved.</p></div>
+      <div className="rounded-xl border bg-card p-4 text-left"><p className="font-semibold">{confirmation.date} · {confirmation.startTime}–{confirmation.endTime}</p><p className="mt-1 text-sm text-muted-foreground">{settings.timezone}</p><p className="mt-3 text-sm text-muted-foreground">We’ll use {formData.customerEmail} for appointment updates. If you don’t receive a message, contact the practice.</p></div>
+      <div className="grid gap-2 sm:grid-cols-2">
+        {confirmation.manageUrl ? <Button asChild variant="outline"><a href={confirmation.manageUrl}>Manage appointment</a></Button> : null}
+        {confirmation.googleCalendarUrl ? <Button asChild><a href={confirmation.googleCalendarUrl} target="_blank" rel="noreferrer">Add to Google Calendar</a></Button> : null}
+      </div>
+      <Button variant="ghost" onClick={onClose} className="w-full">Done</Button>
+    </div>;
   }
 
   return (
@@ -220,10 +204,17 @@ export const BookingForm: React.FC<BookingFormProps> = ({ selectedSlotId, onClos
               id="notes"
               value={formData.notes}
               onChange={(event) => setFormData((prev) => ({ ...prev, notes: event.target.value }))}
-              placeholder="Any additional information or special requests"
+              placeholder="Share a brief note for the practice. Please don't include sensitive medical information."
               className="min-h-[100px]"
               disabled={submitting}
             />
+          </div>
+
+          <div className="flex items-start gap-3 rounded-lg border p-3">
+            <Checkbox id="privacy-consent" checked={privacyAccepted} onCheckedChange={(checked) => setPrivacyAccepted(checked === true)} disabled={submitting} />
+            <Label htmlFor="privacy-consent" className="text-sm font-normal leading-5">
+              I agree that this practice may use my contact details to manage this appointment. <Link className="font-medium text-primary underline" to={`/privacy/${settings.slug || 'zero-booker'}`} target="_blank">Read the privacy information</Link>.
+            </Label>
           </div>
 
           {turnstileRequired && settings.turnstileSiteKey ? (

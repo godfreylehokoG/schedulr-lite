@@ -47,7 +47,7 @@ export const OwnerAnalyticsDashboard: React.FC = () => {
             {analytics.rangeLabel}
           </p>
         </div>
-        <div className="inline-flex rounded-full border border-black/10 bg-white/70 p-1 shadow-sm backdrop-blur-xl">
+        <div className="inline-flex rounded-full glass-surface p-1 shadow-sm">
           {RANGE_OPTIONS.map((option) => (
             <Button
               key={option.value}
@@ -105,23 +105,25 @@ export const OwnerAnalyticsDashboard: React.FC = () => {
               <div className="h-72">
                 <ResponsiveContainer width="100%" height="100%">
                   <AreaChart data={analytics.trend} margin={{ left: 0, right: 12, top: 10, bottom: 0 }}>
-                    <CartesianGrid stroke="#d4d4d4" strokeDasharray="3 3" vertical={false} />
+                    <CartesianGrid stroke="hsl(196 30% 66%)" strokeDasharray="3 3" vertical={false} />
                     <XAxis dataKey="label" tickLine={false} axisLine={false} tickMargin={10} fontSize={12} />
                     <YAxis allowDecimals={false} tickLine={false} axisLine={false} width={28} fontSize={12} />
                     <RechartsTooltip
-                      cursor={{ stroke: '#111111', strokeWidth: 1 }}
+                      cursor={{ stroke: 'hsl(var(--foreground))', strokeWidth: 1 }}
                       contentStyle={{
+                        background: 'hsl(var(--popover) / 0.72)',
                         borderRadius: 8,
-                        border: '1px solid rgba(0,0,0,0.12)',
-                        boxShadow: '0 18px 40px rgba(0,0,0,0.12)',
+                        border: '1px solid hsl(var(--foreground) / 0.12)',
+                        boxShadow: '0 18px 40px rgba(21,21,20,0.12)',
+                        backdropFilter: 'blur(20px)',
                       }}
                     />
                     <Area
                       type="monotone"
                       dataKey="bookings"
-                      stroke="#111111"
+                      stroke="hsl(var(--foreground))"
                       strokeWidth={2}
-                      fill="#111111"
+                      fill="hsl(var(--foreground))"
                       fillOpacity={0.08}
                     />
                   </AreaChart>
@@ -142,18 +144,20 @@ export const OwnerAnalyticsDashboard: React.FC = () => {
               <div className="h-72">
                 <ResponsiveContainer width="100%" height="100%">
                   <BarChart data={analytics.statusData} margin={{ left: 0, right: 10, top: 10, bottom: 0 }}>
-                    <CartesianGrid stroke="#d4d4d4" strokeDasharray="3 3" vertical={false} />
+                    <CartesianGrid stroke="hsl(196 30% 66%)" strokeDasharray="3 3" vertical={false} />
                     <XAxis dataKey="label" tickLine={false} axisLine={false} tickMargin={10} fontSize={12} />
                     <YAxis allowDecimals={false} tickLine={false} axisLine={false} width={28} fontSize={12} />
                     <RechartsTooltip
-                      cursor={{ fill: 'rgba(0,0,0,0.04)' }}
+                      cursor={{ fill: 'hsl(var(--foreground) / 0.06)' }}
                       contentStyle={{
+                        background: 'hsl(var(--popover) / 0.72)',
                         borderRadius: 8,
-                        border: '1px solid rgba(0,0,0,0.12)',
-                        boxShadow: '0 18px 40px rgba(0,0,0,0.12)',
+                        border: '1px solid hsl(var(--foreground) / 0.12)',
+                        boxShadow: '0 18px 40px rgba(21,21,20,0.12)',
+                        backdropFilter: 'blur(20px)',
                       }}
                     />
-                    <Bar dataKey="count" fill="#111111" radius={[6, 6, 0, 0]} />
+                    <Bar dataKey="count" fill="hsl(var(--foreground))" radius={[6, 6, 0, 0]} />
                   </BarChart>
                 </ResponsiveContainer>
               </div>
@@ -173,18 +177,20 @@ export const OwnerAnalyticsDashboard: React.FC = () => {
             <div className="h-60">
               <ResponsiveContainer width="100%" height="100%">
                 <BarChart data={analytics.weekdayData} margin={{ left: 0, right: 12, top: 8, bottom: 0 }}>
-                  <CartesianGrid stroke="#d4d4d4" strokeDasharray="3 3" vertical={false} />
+                  <CartesianGrid stroke="hsl(196 30% 66%)" strokeDasharray="3 3" vertical={false} />
                   <XAxis dataKey="label" tickLine={false} axisLine={false} tickMargin={10} fontSize={12} />
                   <YAxis allowDecimals={false} tickLine={false} axisLine={false} width={28} fontSize={12} />
                   <RechartsTooltip
-                    cursor={{ fill: 'rgba(0,0,0,0.04)' }}
+                    cursor={{ fill: 'hsl(var(--foreground) / 0.06)' }}
                     contentStyle={{
+                      background: 'hsl(var(--popover) / 0.72)',
                       borderRadius: 8,
-                      border: '1px solid rgba(0,0,0,0.12)',
-                      boxShadow: '0 18px 40px rgba(0,0,0,0.12)',
+                      border: '1px solid hsl(var(--foreground) / 0.12)',
+                      boxShadow: '0 18px 40px rgba(21,21,20,0.12)',
+                      backdropFilter: 'blur(20px)',
                     }}
                   />
-                  <Bar dataKey="bookings" fill="#111111" radius={[6, 6, 0, 0]} />
+                  <Bar dataKey="bookings" fill="hsl(var(--foreground))" radius={[6, 6, 0, 0]} />
                 </BarChart>
               </ResponsiveContainer>
             </div>
@@ -209,7 +215,7 @@ function MetricCard({
   return (
     <Card>
       <CardContent className="p-5">
-        <div className="mb-4 flex h-9 w-9 items-center justify-center rounded-full bg-black text-white">
+        <div className="mb-4 flex h-9 w-9 items-center justify-center rounded-full bg-primary text-primary-foreground">
           {icon}
         </div>
         <p className="text-sm font-medium text-muted-foreground">{label}</p>
@@ -222,7 +228,7 @@ function MetricCard({
 
 function EmptyPanel({ label }: { label: string }) {
   return (
-    <div className="flex h-48 items-center justify-center rounded-lg border border-dashed border-black/10 bg-white/50 text-sm text-muted-foreground">
+    <div className="glass-surface flex h-48 items-center justify-center rounded-lg border-dashed text-sm text-muted-foreground">
       {label}
     </div>
   );

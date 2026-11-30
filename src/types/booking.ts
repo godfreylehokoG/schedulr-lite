@@ -13,6 +13,18 @@ export interface BookingSettings {
   slotDuration: number;
   workingHours: WorkingHours[];
   businessName: string;
+  practitionerName: string;
+  specialty: string;
+  practicePhone: string;
+  address: string;
+  city: string;
+  region: string;
+  latitude: number | null;
+  longitude: number | null;
+  accentColor: string;
+  listed: boolean;
+  privacyNotice: string;
+  bookingHorizonDays: number;
   description: string;
   timezone: string;
   ownerEmail?: string;
@@ -85,4 +97,26 @@ export interface ManagedBooking {
   canReschedule: boolean;
   createdAt: string;
   updatedAt: string;
+}
+
+export interface AvailabilityBlock {
+  id: string;
+  startUtc: string;
+  endUtc: string;
+  label: string;
+}
+
+export interface DoctorListing {
+  slug: string;
+  businessName: string;
+  practitionerName: string;
+  specialty: string;
+  description: string;
+  practicePhone: string;
+  address: string;
+  city: string;
+  region: string;
+  latitude: number | null;
+  longitude: number | null;
+  distanceKm?: number;
 }

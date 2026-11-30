@@ -33,6 +33,7 @@ import { useToast } from '@/hooks/use-toast';
 import { addDays, ApiError, api, toIsoDate } from '@/lib/api';
 import { cn } from '@/lib/utils';
 import { ManagedBooking, TimeSlot } from '@/types/booking';
+import { AppNavbar } from '@/components/AppNavbar';
 
 const STATUS_LABELS: Record<ManagedBooking['status'], string> = {
   confirmed: 'Confirmed',
@@ -51,6 +52,7 @@ export default function ManageBooking() {
   const [loadingSlots, setLoadingSlots] = useState(false);
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState('');
+  const [deleted, setDeleted] = useState(false);
 
   useEffect(() => {
     let active = true;
@@ -134,7 +136,7 @@ export default function ManageBooking() {
       setSlots([]);
       toast({
         title: 'Booking cancelled',
-        description: 'A cancellation email is on its way.',
+        description: 'The appointment time has been released. Check your email for an update.',
       });
     } catch (err) {
       toast({
@@ -167,6 +169,20 @@ export default function ManageBooking() {
       setSaving(false);
     }
   };
+
+  const handleDelete = async () => {
+    setSaving(true);
+    try {
+      await api.deleteManagedBooking(token);
+      setDeleted(true);
+    } catch (err) {
+      toast({ title: 'Could not delete booking details', description: messageFromError(err, 'Please try again.'), variant: 'destructive' });
+    } finally { setSaving(false); }
+  };
+
+  if (deleted) {
+    return <PageShell><Card className="mx-auto my-auto w-full max-w-xl"><CardContent className="space-y-4 p-8 text-center"><h1 className="text-2xl font-semibold">Booking details deleted</h1><p className="text-muted-foreground">The personal details attached to this booking have been removed.</p><Button asChild><Link to="/find-my-doc">Find another doctor</Link></Button></CardContent></Card></PageShell>;
+  }
 
   if (loading) {
     return (
@@ -221,7 +237,7 @@ export default function ManageBooking() {
             variant={booking.status === 'confirmed' ? 'default' : 'outline'}
             className={cn(
               'w-fit px-3 py-1',
-              booking.status === 'confirmed' ? 'bg-foreground text-background' : 'border-black/15',
+              booking.status === 'confirmed' ? 'bg-primary text-primary-foreground' : 'border-border',
             )}
           >
             {STATUS_LABELS[booking.status]}
@@ -237,7 +253,7 @@ export default function ManageBooking() {
               </CardTitle>
             </CardHeader>
             <CardContent className="space-y-6">
-              <div className="rounded-lg border border-black/10 bg-black/[0.03] p-5">
+              <div className="rounded-lg glass-surface p-5">
                 <p className="text-sm font-medium text-muted-foreground">{booking.date}</p>
                 <p className="mt-2 text-3xl font-semibold tracking-normal">
                   {booking.startTime} - {booking.endTime}
@@ -260,7 +276,7 @@ export default function ManageBooking() {
                   ) : null}
                 </div>
                 {booking.notes ? (
-                  <p className="rounded-lg border border-black/10 bg-white/70 p-3 text-muted-foreground">
+                  <p className="rounded-lg glass-surface p-3 text-muted-foreground">
                     {booking.notes}
                   </p>
                 ) : null}
@@ -295,7 +311,7 @@ export default function ManageBooking() {
                     <AlertDialogHeader>
                       <AlertDialogTitle>Cancel this booking?</AlertDialogTitle>
                       <AlertDialogDescription>
-                        This releases the time slot and sends a cancellation email.
+                        This releases the time slot and notifies the practice.
                       </AlertDialogDescription>
                     </AlertDialogHeader>
                     <AlertDialogFooter>
@@ -312,6 +328,16 @@ export default function ManageBooking() {
                 <p className="text-sm text-muted-foreground">
                   This booking cannot be changed from this link.
                 </p>
+              ) : null}
+
+              {booking.status !== 'confirmed' || new Date(booking.appointmentStartUtc).getTime() <= Date.now() ? (
+                <AlertDialog>
+                  <AlertDialogTrigger asChild><Button variant="ghost" className="w-full text-destructive" disabled={saving}>Delete my booking details</Button></AlertDialogTrigger>
+                  <AlertDialogContent>
+                    <AlertDialogHeader><AlertDialogTitle>Delete booking details?</AlertDialogTitle><AlertDialogDescription>This permanently removes the contact details and appointment record for this booking.</AlertDialogDescription></AlertDialogHeader>
+                    <AlertDialogFooter><AlertDialogCancel>Keep details</AlertDialogCancel><AlertDialogAction onClick={() => void handleDelete()}>Delete details</AlertDialogAction></AlertDialogFooter>
+                  </AlertDialogContent>
+                </AlertDialog>
               ) : null}
             </CardContent>
           </Card>
@@ -352,7 +378,7 @@ export default function ManageBooking() {
                             size="sm"
                             disabled={saving}
                             onClick={() => void handleReschedule(slot)}
-                            className="justify-center border-black/10 bg-white/75 shadow-sm backdrop-blur hover:border-black hover:bg-foreground hover:text-background"
+                            className="justify-center shadow-sm"
                           >
                             <Clock className="mr-2 h-4 w-4" />
                             {slot.startTime}
@@ -381,8 +407,9 @@ export default function ManageBooking() {
 
 function PageShell({ children }: { children: ReactNode }) {
   return (
-    <div className="min-h-screen bg-background">
-      <main className="container mx-auto flex min-h-screen px-4 py-10 sm:py-14">{children}</main>
+    <div className="min-h-screen bg-transparent">
+      <AppNavbar />
+      <main className="container mx-auto flex min-h-[calc(100vh-4rem)] px-4 py-10 sm:py-14">{children}</main>
     </div>
   );
 }
