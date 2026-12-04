@@ -27,6 +27,7 @@ npm run dev
 
 `npm run dev` builds the Vite app and serves the Worker plus static assets through Wrangler at `http://127.0.0.1:8787`.
 The example `.dev.vars` leaves Turnstile unset so local bookings use the explicit development bypass. Add real Turnstile keys only when you want to test the widget locally.
+Before testing email locally, replace the example `DEV_ACCESS_EMAIL` value (`godfrey@example.invalid`) in `.dev.vars` with an inbox you can check. The test-email action sends to the authenticated owner identity. The `EMAIL` binding is marked `remote: true`, so local Wrangler runs send real email through Cloudflare.
 Email delivery requires the Cloudflare `EMAIL` binding and `EMAIL_FROM_ADDRESS`. The sender domain must be onboarded to Cloudflare Email Service. Owner settings include a delivery status and a test email action. Appointment messages are queued and retried by the Worker; reminders run every 15 minutes. Configure the email binding before enabling this in production.
 
 For frontend-only iteration, run the Worker and Vite separately:
@@ -37,6 +38,10 @@ npm run dev:vite
 ```
 
 Vite proxies `/api` to `http://127.0.0.1:8787`.
+
+## Local Demo
+
+Open `http://localhost:8787/demo` (or your local Vite URL followed by `/demo`) to enter a fully simulated practice dashboard. Add `?view=patient` to open the patient booking page instead. The demo needs no Worker, D1 database, Google sign-in, Turnstile, or email configuration. It includes sample appointments and supports booking, cancellation/rescheduling, practice settings, working hours, and time off. Demo changes persist in that browser under local storage; use **Exit demo** to return to the live local API flow.
 
 ## Scripts
 

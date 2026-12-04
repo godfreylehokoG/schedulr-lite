@@ -9,6 +9,7 @@ import {
   DoctorListing,
   AvailabilityBlock,
 } from '@/types/booking';
+import { demoApi, isDemoMode } from '@/lib/demo';
 
 type ApiEnvelope<T> =
   | { ok: true; data: T }
@@ -158,7 +159,7 @@ async function apiFetch<T>(path: string, init: RequestInit = {}): Promise<T> {
   return envelope.data;
 }
 
-export const api = {
+const liveApi = {
   async getEmailDeliveryStatus(): Promise<{ emailConfigured: boolean; senderAddress: string }> {
     return apiFetch<{ emailConfigured: boolean; senderAddress: string }>('/api/owner/notifications');
   },
@@ -167,8 +168,8 @@ export const api = {
     return apiFetch<{ pending: number; retrying: number }>(`/api/owner/business/${businessId}/notifications`);
   },
 
-  async sendTestEmail(): Promise<void> {
-    await apiFetch('/api/owner/notifications/test', { method: 'POST', body: '{}' });
+  async sendTestEmail(): Promise<{ messageId: string }> {
+    return apiFetch<{ messageId: string }>('/api/owner/notifications/test', { method: 'POST', body: '{}' });
   },
   async createOwnerBusiness(input: { businessName: string; practitionerName: string; specialty: string; description: string; timezone: string; city: string; region: string }): Promise<{ id: string; slug: string; name: string }> {
     const data = await apiFetch<{ business: { id: string; slug: string; name: string } }>('/api/owner/businesses', {
@@ -364,6 +365,20 @@ export const api = {
     return toBooking(data.booking);
   },
 };
+
+export const api = new Proxy(liveApi, {
+  get(target, property, receiver) {
+    const liveValue = Reflect.get(target, property, receiver);
+    if (typeof liveValue !== 'function') return liveValue;
+    return (...args: unknown[]) => {
+      if (isDemoMode()) {
+        const demoValue = Reflect.get(demoApi, property);
+        if (typeof demoValue === 'function') return demoValue.apply(demoApi, args);
+      }
+      return liveValue.apply(target, args);
+    };
+  },
+});
 
 function toBooking(row: OwnerBookingsResponse['bookings'][number]): Booking {
   const start = new Date(row.appointmentStartUtc);

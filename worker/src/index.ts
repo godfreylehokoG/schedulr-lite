@@ -308,13 +308,19 @@ async function handleOwner(
     if (!env.EMAIL || !env.EMAIL_FROM_ADDRESS) {
       throw new HttpError(503, "email_not_configured", "Email delivery is not configured yet.");
     }
-    await sendCloudflareEmail(env, {
-      to: identity.email,
-      subject: "Artemis Booking email delivery test",
-      text: "Email delivery is working. Appointment confirmations and reminders can be sent to this account.",
-      html: emailShell("<h1 style=\"font-size:22px\">Email delivery is working</h1><p>Appointment confirmations and reminders can be sent from Artemis Booking.</p>"),
-    });
-    return jsonOk({ sent: true });
+    try {
+      const result = await sendCloudflareEmail(env, {
+        to: identity.email,
+        subject: "Artemis Booking email delivery test",
+        text: "Email delivery is working. Appointment confirmations and reminders can be sent to this account.",
+        html: emailShell("<h1 style=\"font-size:22px\">Email delivery is working</h1><p>Appointment confirmations and reminders can be sent from Artemis Booking.</p>"),
+      });
+      return jsonOk({ sent: true, messageId: result.messageId });
+    } catch (error) {
+      console.error("Artemis Booking test email was rejected", error);
+      const code = emailSendErrorCode(error);
+      throw new HttpError(emailSendHttpStatus(code), code || "email_send_failed", emailSendErrorMessage(code));
+    }
   }
 
   if (request.method === "GET" && segments[2] === "businesses") {
@@ -1683,13 +1689,13 @@ async function sendCloudflareEmail(
       disposition: "attachment";
     }>;
   },
-) {
+): Promise<{ messageId: string }> {
   if (!env.EMAIL || !env.EMAIL_FROM_ADDRESS) {
     throw new Error("Cloudflare Email Sending and EMAIL_FROM_ADDRESS must be configured.");
   }
 
   try {
-    await env.EMAIL.send({
+    return await env.EMAIL.send({
       from: env.EMAIL_FROM_ADDRESS,
       to: email.to,
       subject: email.subject,
@@ -1700,6 +1706,40 @@ async function sendCloudflareEmail(
   } catch (error) {
     console.error("Artemis Booking email failed", error);
     throw error;
+  }
+}
+
+function emailSendErrorCode(error: unknown): string | undefined {
+  if (typeof error !== "object" || error === null || !("code" in error)) return undefined;
+  const code = (error as { code?: unknown }).code;
+  return typeof code === "string" ? code : undefined;
+}
+
+function emailSendHttpStatus(code?: string): number {
+  if (code === "E_RECIPIENT_PLAN_RESTRICTED" || code === "E_RECIPIENT_NOT_ALLOWED") return 403;
+  if (code === "E_RECIPIENT_SUPPRESSED") return 409;
+  if (code === "E_DAILY_LIMIT_EXCEEDED" || code === "E_RATE_LIMIT_EXCEEDED") return 429;
+  return 502;
+}
+
+function emailSendErrorMessage(code?: string): string {
+  switch (code) {
+    case "E_RECIPIENT_PLAN_RESTRICTED":
+      return "This Cloudflare plan can send only to verified destination addresses. Verify this address or upgrade the plan.";
+    case "E_RECIPIENT_NOT_ALLOWED":
+      return "This recipient is not allowed by the email binding configuration.";
+    case "E_RECIPIENT_SUPPRESSED":
+      return "Cloudflare has suppressed this recipient after a previous bounce or complaint. Check Email Service suppressions.";
+    case "E_DAILY_LIMIT_EXCEEDED":
+    case "E_RATE_LIMIT_EXCEEDED":
+      return "Cloudflare temporarily rate-limited email sending. Wait and try again.";
+    case "E_SENDER_NOT_VERIFIED":
+    case "E_SENDER_DOMAIN_NOT_AVAILABLE":
+      return "The configured sender address is not verified for Cloudflare Email Sending.";
+    case "E_DELIVERY_FAILED":
+      return "The recipient mail server rejected this email. Check the Cloudflare Email Service Activity log for the server response.";
+    default:
+      return "Cloudflare could not accept this test email. Check the Worker logs and Email Service Activity log for details.";
   }
 }
 

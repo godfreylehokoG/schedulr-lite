@@ -16,6 +16,7 @@ import { Dialog, DialogContent, DialogHeader, DialogTitle } from '@/components/u
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { clearOwnerAuthToken, getOwnerAuthToken, setOwnerAuthToken, toIsoDate, api } from '@/lib/api';
+import { disableDemoMode, isDemoMode } from '@/lib/demo';
 
 const OwnerAnalyticsDashboard = React.lazy(() =>
   import('@/components/OwnerAnalyticsDashboard').then((module) => ({
@@ -80,6 +81,7 @@ export const BookingSystem: React.FC = () => {
   return (
     <div className="min-h-screen bg-transparent" style={!isOwnerMode ? ({ '--primary': hexToHsl(settings.accentColor), '--ring': hexToHsl(settings.accentColor) } as React.CSSProperties) : undefined}>
       <AppNavbar mode={isOwnerMode ? 'owner' : 'patient'} publicUrl={settings.slug ? `/book/${settings.slug}` : undefined} />
+      {isDemoMode() ? <div className="border-b border-amber-300 bg-amber-50 px-4 py-2 text-sm text-amber-950"><div className="container mx-auto flex max-w-6xl items-center justify-between gap-3"><span><strong>Demo mode</strong> — changes are saved in this browser only. No emails or live bookings are sent.</span><Button size="sm" variant="outline" onClick={() => { disableDemoMode(); window.location.href = '/owner'; }}>Exit demo</Button></div></div> : null}
       <div className="container mx-auto max-w-6xl px-4 py-10 sm:py-14">
         <div className="mb-10 flex flex-col items-start justify-between gap-6 sm:flex-row sm:items-end">
           <div className="max-w-2xl">
@@ -237,7 +239,13 @@ export const BookingSystem: React.FC = () => {
         ) : null}
 
         <Dialog open={showBookingForm} onOpenChange={setShowBookingForm}>
-          <DialogContent className="sm:max-w-md">
+          <DialogContent
+            className="sm:max-w-md"
+            style={{
+              '--primary': hexToHsl(settings.accentColor),
+              '--ring': hexToHsl(settings.accentColor),
+            } as React.CSSProperties}
+          >
             <DialogHeader>
               <DialogTitle>Book Your Appointment</DialogTitle>
             </DialogHeader>

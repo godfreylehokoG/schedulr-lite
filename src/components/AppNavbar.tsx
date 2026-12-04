@@ -12,6 +12,7 @@ export function AppNavbar({ mode = 'patient', publicUrl }: AppNavbarProps) {
   const location = useLocation();
   const [mobileOpen, setMobileOpen] = useState(false);
   const isFindMyDoc = location.pathname.startsWith('/find-my-doc');
+  const isLocal = typeof window !== 'undefined' && ['localhost', '127.0.0.1', '::1'].includes(window.location.hostname);
 
   useEffect(() => setMobileOpen(false), [location.pathname]);
 
@@ -25,6 +26,10 @@ export function AppNavbar({ mode = 'patient', publicUrl }: AppNavbarProps) {
         { label: 'Find a doctor', to: '/find-my-doc', active: isFindMyDoc },
         { label: 'For practices', to: '/owner', active: location.pathname.startsWith('/owner') },
       ];
+
+  if (isLocal && !location.pathname.startsWith('/demo')) {
+    links.push({ label: 'Try local demo', to: '/demo', active: false });
+  }
 
   return <header className="sticky top-0 z-40 border-b border-border bg-background/95 backdrop-blur supports-[backdrop-filter]:bg-background/90">
     <div className="mx-auto flex h-16 max-w-6xl items-center justify-between gap-4 px-4">
