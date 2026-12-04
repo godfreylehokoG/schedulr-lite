@@ -29,7 +29,8 @@ export function AppNavbar({ mode = 'patient', publicUrl }: AppNavbarProps) {
   return <header className="sticky top-0 z-40 border-b border-border bg-background/95 backdrop-blur supports-[backdrop-filter]:bg-background/90">
     <div className="mx-auto flex h-16 max-w-6xl items-center justify-between gap-4 px-4">
       <Link to="/find-my-doc" className="flex shrink-0 items-center gap-2.5 rounded-md outline-none focus-visible:ring-2 focus-visible:ring-ring" aria-label="Artemis Booking home">
-        <img src="/Artemis-name-logo.png" alt="Artemis Booking" className="h-12 w-[180px] max-w-[48vw] rounded-md bg-[#eeeff4] object-cover object-[center_53%]" />
+        <img src="/Artemis%20logo.png" alt="" className="h-10 w-10 rounded-lg bg-[#eeeff4] object-contain" />
+        <span className="text-base font-semibold tracking-tight text-foreground">Artemis <span className="font-normal text-muted-foreground">Booking</span></span>
       </Link>
 
       <nav aria-label="Main navigation" className="hidden items-center gap-1 md:flex">
